@@ -2,7 +2,7 @@
 import { environment, exit as exit$1, stderr, stdin, stdout, terminalInput, terminalOutput, terminalStderr, terminalStdin, terminalStdout } from "@bytecodealliance/preview3-shim/cli";
 import { monotonicClock, systemClock } from "@bytecodealliance/preview3-shim/clocks";
 import { preopens, types } from "@bytecodealliance/preview3-shim/filesystem";
-import { types as types$1 } from "@bytecodealliance/preview3-shim/http";
+import { client, types as types$1 } from "@bytecodealliance/preview3-shim/http";
 import { insecureSeed, random } from "@bytecodealliance/preview3-shim/random";
 const { getEnvironment } = environment;
 
@@ -140,6 +140,14 @@ if (Descriptor=== undefined) {
   throw err;
 }
 
+const { send } = client;
+
+if (send=== undefined) {
+  const err = new Error("unexpectedly undefined local import 'send', was 'send' available at instantiation?");
+  console.error("ERROR:", err.toString());
+  throw err;
+}
+
 const { Fields,
   Request,
   RequestOptions,
@@ -246,9 +254,25 @@ function toInt32(val) {
 }
 
 
+function toUint16(val) {
+  
+  val >>>= 0;
+  val %= 2 ** 16;
+  return val;
+}
+
+
 function toUint32(val) {
   
   return val >>> 0;
+}
+
+
+function toUint8(val) {
+  
+  val >>>= 0;
+  val %= 2 ** 8;
+  return val;
 }
 
 
@@ -10908,7 +10932,7 @@ let captureCnt0= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable0, captures: captureTable0 });
 HANDLE_TABLES[0] = handleTable0;
 
-const _trampoline7 = function(arg0) {
+const _trampoline8 = function(arg0) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -11023,7 +11047,7 @@ const _trampoline7 = function(arg0) {
   task.exit();
   return handle3;
 }
-_trampoline7.fnName = 'wasi:http/types@0.3.0#getHeaders';
+_trampoline8.fnName = 'wasi:http/types@0.3.0#getHeaders';
 
 const handleTable3 = [T_FLAG, 0];
 handleTable3._createdReps = new Set();
@@ -11036,7 +11060,103 @@ let captureCnt3= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable3, captures: captureTable3 });
 HANDLE_TABLES[3] = handleTable3;
 
-const _trampoline8 = function(arg0) {
+const _trampoline9 = function() {
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[constructor]request-options"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'new RequestOptions',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => new RequestOptions()),
+    })
+    ;
+  } catch (err) {
+    
+    _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  
+  if (!(ret instanceof RequestOptions)) {
+    throw new TypeError('Resource error: Not a valid \"RequestOptions\" resource.');
+  }
+  
+  
+  var handle0 = ret[symbolRscHandle];
+  if (!handle0) {
+    const rep = (ret[symbolRscRep] ?? ++captureCnt3) >>> 0;
+    captureTable3.set(rep, ret);
+    handle0 = rscTableCreateOwn(handleTable3, rep);
+  }
+  
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[constructor]request-options"][Instruction::Return]', {
+    funcName: '[constructor]request-options',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([handle0]);
+  task.exit();
+  return handle0;
+}
+_trampoline9.fnName = 'wasi:http/types@0.3.0#new RequestOptions';
+
+const _trampoline10 = function(arg0) {
   var handle1 = arg0;
   
   var rep2 = handleTable3[(handle1 << 1) + 1] % T_OWN;
@@ -11151,7 +11271,7 @@ const _trampoline8 = function(arg0) {
   task.exit();
   return handle3;
 }
-_trampoline8.fnName = 'wasi:http/types@0.3.0#clone';
+_trampoline10.fnName = 'wasi:http/types@0.3.0#clone';
 
 const handleTable2 = [T_FLAG, 0];
 handleTable2._createdReps = new Set();
@@ -11164,7 +11284,111 @@ let captureCnt2= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable2, captures: captureTable2 });
 HANDLE_TABLES[2] = handleTable2;
 
-const _trampoline9 = function(arg0, arg1) {
+const _trampoline11 = function(arg0) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-status-code"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getStatusCode',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.getStatusCode()),
+    })
+    ;
+  } catch (err) {
+    
+    _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-status-code"][Instruction::Return]', {
+    funcName: '[method]response.get-status-code',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([toUint16(ret)]);
+  task.exit();
+  return toUint16(ret);
+}
+_trampoline11.fnName = 'wasi:http/types@0.3.0#getStatusCode';
+
+const _trampoline12 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
@@ -11278,9 +11502,126 @@ const _trampoline9 = function(arg0, arg1) {
   task.exit();
   return variant4_0;
 }
-_trampoline9.fnName = 'wasi:http/types@0.3.0#setStatusCode';
+_trampoline12.fnName = 'wasi:http/types@0.3.0#setStatusCode';
 
-const _trampoline34 = function(arg0) {
+const _trampoline13 = function(arg0) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-headers"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getHeaders',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.getHeaders()),
+    })
+    ;
+  } catch (err) {
+    
+    _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  
+  if (!(ret instanceof Fields)) {
+    throw new TypeError('Resource error: Not a valid \"Headers\" resource.');
+  }
+  
+  
+  var handle3 = ret[symbolRscHandle];
+  if (!handle3) {
+    const rep = (ret[symbolRscRep] ?? ++captureCnt0) >>> 0;
+    captureTable0.set(rep, ret);
+    handle3 = rscTableCreateOwn(handleTable0, rep);
+  }
+  
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-headers"][Instruction::Return]', {
+    funcName: '[method]response.get-headers',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([handle3]);
+  task.exit();
+  return handle3;
+}
+_trampoline13.fnName = 'wasi:http/types@0.3.0#getHeaders';
+
+const _trampoline37 = function(arg0) {
   let variant0;
   switch (arg0) {
     case 0: {
@@ -11380,9 +11721,9 @@ const _trampoline34 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline34.fnName = 'wasi:cli/exit@0.3.0#exit';
+_trampoline37.fnName = 'wasi:cli/exit@0.3.0#exit';
 
-const _trampoline35 = function(arg0) {
+const _trampoline38 = function(arg0) {
   _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit-with-code"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -11462,9 +11803,9 @@ const _trampoline35 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline35.fnName = 'wasi:cli/exit@0.3.0#exitWithCode';
+_trampoline38.fnName = 'wasi:cli/exit@0.3.0#exitWithCode';
 
-const _trampoline36 = function(arg0) {
+const _trampoline39 = function(arg0) {
   
   const streamResult0 = streamNewFromLift({
     componentIdx: 0,
@@ -11686,9 +12027,9 @@ const _trampoline36 = function(arg0) {
   task.exit();
   return futureWaitableIdx1;
 }
-_trampoline36.fnName = 'wasi:cli/stdout@0.3.0#writeViaStream';
+_trampoline39.fnName = 'wasi:cli/stdout@0.3.0#writeViaStream';
 
-const _trampoline37 = function(arg0) {
+const _trampoline40 = function(arg0) {
   
   const streamResult0 = streamNewFromLift({
     componentIdx: 0,
@@ -11910,9 +12251,9 @@ const _trampoline37 = function(arg0) {
   task.exit();
   return futureWaitableIdx1;
 }
-_trampoline37.fnName = 'wasi:cli/stderr@0.3.0#writeViaStream$1';
+_trampoline40.fnName = 'wasi:cli/stderr@0.3.0#writeViaStream$1';
 
-const _trampoline38 = function() {
+const _trampoline41 = function() {
   _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -11993,9 +12334,9 @@ const _trampoline38 = function() {
   task.exit();
   return toUint64(ret);
 }
-_trampoline38.fnName = 'wasi:clocks/monotonic-clock@0.3.0#now';
+_trampoline41.fnName = 'wasi:clocks/monotonic-clock@0.3.0#now';
 
-const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
+const _trampoline42 = _maybeSyncGenerator(function*(arg0) {
   _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-until"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
@@ -12082,9 +12423,9 @@ const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   task.resolve([ret]); task.exit(); return ret;
 });
-_trampoline39.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitUntil';
+_trampoline42.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitUntil';
 
-const _trampoline40 = _maybeSyncGenerator(function*(arg0) {
+const _trampoline43 = _maybeSyncGenerator(function*(arg0) {
   _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-for"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
@@ -12171,7 +12512,7 @@ const _trampoline40 = _maybeSyncGenerator(function*(arg0) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   task.resolve([ret]); task.exit(); return ret;
 });
-_trampoline40.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitFor';
+_trampoline43.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitFor';
 
 const handleTable6 = [T_FLAG, 0];
 handleTable6._createdReps = new Set();
@@ -12184,7 +12525,7 @@ let captureCnt6= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable6, captures: captureTable6 });
 HANDLE_TABLES[6] = handleTable6;
 
-const _trampoline41 = function(arg0, arg1, arg2) {
+const _trampoline44 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -12379,7 +12720,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -12449,9 +12790,9 @@ const _trampoline41 = function(arg0, arg1, arg2) {
   task.exit();
   return futureWaitableIdx4;
 }
-_trampoline41.fnName = 'wasi:filesystem/types@0.3.0#writeViaStream';
+_trampoline44.fnName = 'wasi:filesystem/types@0.3.0#writeViaStream';
 
-const _trampoline42 = function(arg0, arg1) {
+const _trampoline45 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -12646,7 +12987,7 @@ const _trampoline42 = function(arg0, arg1) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -12716,13 +13057,176 @@ const _trampoline42 = function(arg0, arg1) {
   task.exit();
   return futureWaitableIdx4;
 }
-_trampoline42.fnName = 'wasi:filesystem/types@0.3.0#appendViaStream';
+_trampoline45.fnName = 'wasi:filesystem/types@0.3.0#appendViaStream';
 let exports1;
 let memory0;
 let realloc0;
 let realloc0Async;
 
-const _trampoline43 = function(arg0, arg1) {
+const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant5;
+  switch (arg1) {
+    case 0: {
+      variant5 = undefined;
+      break;
+    }
+    case 1: {
+      let variant4;
+      switch (arg2) {
+        case 0: {
+          variant4= {
+            tag: 'HTTP',
+          };
+          break;
+        }
+        case 1: {
+          variant4= {
+            tag: 'HTTPS',
+          };
+          break;
+        }
+        case 2: {
+          var ptr3 = (arg3 >>> 0) >>> 0;
+          var len3 = arg4 >>> 0;
+          
+          if (ptr3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - ptr3) / 1)) {
+            throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+          }
+          
+          var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr3, len3));
+          variant4= {
+            tag: 'other',
+            val: result3
+          };
+          break;
+        }
+        default: {
+          throw new TypeError('invalid variant discriminant for Scheme');
+        }
+      }
+      variant5 = variant4;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-scheme"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setScheme',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet6 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setScheme(variant5)),
+    })
+    ;
+    ret = hostRet6 !== null && typeof hostRet6 === 'object' && (hostRet6.tag === 'ok' || hostRet6.tag === 'err')
+    ? hostRet6
+    : { tag: 'ok', val: hostRet6};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant7 = ret;
+  let variant7_0;
+  switch (variant7.tag) {
+    case 'ok': {
+      const e = variant7.val;
+      variant7_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant7.val;
+      variant7_0 = 1;
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant7, valueType: typeof variant7});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-scheme"][Instruction::Return]', {
+    funcName: '[method]request.set-scheme',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant7_0]);
+  task.exit();
+  return variant7_0;
+}
+_trampoline46.fnName = 'wasi:http/types@0.3.0#setScheme';
+
+const _trampoline47 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -12861,9 +13365,147 @@ const _trampoline43 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline43.fnName = 'wasi:http/types@0.3.0#getAuthority';
+_trampoline47.fnName = 'wasi:http/types@0.3.0#getAuthority';
 
-const _trampoline44 = function(arg0, arg1) {
+const _trampoline48 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      if (ptr3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - ptr3) / 1)) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr3, len3));
+      variant4 = result3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-authority"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setAuthority',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setAuthority(variant4)),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-authority"][Instruction::Return]', {
+    funcName: '[method]request.set-authority',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline48.fnName = 'wasi:http/types@0.3.0#setAuthority';
+
+const _trampoline49 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -12985,9 +13627,9 @@ const _trampoline44 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline44.fnName = 'wasi:http/types@0.3.0#getOptions';
+_trampoline49.fnName = 'wasi:http/types@0.3.0#getOptions';
 
-const _trampoline45 = function(arg0, arg1, arg2) {
+const _trampoline50 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -13005,7 +13647,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   
   const futureResult3 = futureNewFromLift({
     componentIdx: 0,
-    futureTableIdx: 1,
+    futureTableIdx: 2,
     futureEndWaitableIdx: arg1,
     payloadLiftFn: 
     _liftFlatResult({
@@ -13740,7 +14382,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
       readEnd,
       readEndWaitableIdx
     } = createFuture(cstate6, {
-      tableIdx: 2,
+      tableIdx: 1,
       elemMeta: {
         liftFn: 
         _liftFlatResult({
@@ -14389,7 +15031,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
           variantFlatCount: 8,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(3))',
+        payloadTypeName: 'Result(TypeResultIndex(2))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -14419,7 +15061,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
     future6[NESTED_FUTURE_SYMBOL] = meta6;
     future6.readEndWaitableIdx = readEndWaitableIdx;
     future6.writeEndWaitableIdx = writeEndWaitableIdx;
-    future6.futureTableIdx = 2;
+    future6.futureTableIdx = 1;
     future6.componentIdx = 0;
     future6.then = async (resolve, reject) => {
       let p;
@@ -14459,9 +15101,564 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline45.fnName = 'wasi:http/types@0.3.0#Request.consumeBody';
+_trampoline50.fnName = 'wasi:http/types@0.3.0#Request.consumeBody';
 
-const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
+const _trampoline51 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable3[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-connect-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setConnectTimeout',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setConnectTimeout(variant3)),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-connect-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-connect-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline51.fnName = 'wasi:http/types@0.3.0#setConnectTimeout';
+
+const _trampoline52 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable3[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-first-byte-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setFirstByteTimeout',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setFirstByteTimeout(variant3)),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-first-byte-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-first-byte-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline52.fnName = 'wasi:http/types@0.3.0#setFirstByteTimeout';
+
+const _trampoline53 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable3[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-between-bytes-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setBetweenBytesTimeout',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setBetweenBytesTimeout(variant3)),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-between-bytes-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-between-bytes-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline53.fnName = 'wasi:http/types@0.3.0#setBetweenBytesTimeout';
+
+const _trampoline54 = function(arg0, arg1, arg2, arg3, arg4) {
   var handle1 = arg0;
   
   var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
@@ -14504,7 +15701,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   
   const futureResult5 = futureNewFromLift({
     componentIdx: 0,
-    futureTableIdx: 2,
+    futureTableIdx: 1,
     futureEndWaitableIdx: arg3,
     payloadLiftFn: 
     _liftFlatResult({
@@ -15272,7 +16469,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
       readEnd,
       readEndWaitableIdx
     } = createFuture(cstate8, {
-      tableIdx: 1,
+      tableIdx: 2,
       elemMeta: {
         liftFn: 
         _liftFlatResult({
@@ -15859,7 +17056,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
           variantFlatCount: 8,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(2))',
+        payloadTypeName: 'Result(TypeResultIndex(3))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -15889,7 +17086,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
     future8[NESTED_FUTURE_SYMBOL] = meta8;
     future8.readEndWaitableIdx = readEndWaitableIdx;
     future8.writeEndWaitableIdx = writeEndWaitableIdx;
-    future8.futureTableIdx = 1;
+    future8.futureTableIdx = 2;
     future8.componentIdx = 0;
     future8.then = async (resolve, reject) => {
       let p;
@@ -15929,9 +17126,1483 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline46.fnName = 'wasi:http/types@0.3.0#Response.new';
+_trampoline54.fnName = 'wasi:http/types@0.3.0#Response.new';
 
-const _trampoline47 = function(arg0, arg1, arg2) {
+const _trampoline55 = function(arg0, arg1, arg2) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  else {
+    captureTable2.delete(rep2);
+  }
+  rscTableRemove(handleTable2, handle1);
+  
+  const futureResult3 = futureNewFromLift({
+    componentIdx: 0,
+    futureTableIdx: 2,
+    futureEndWaitableIdx: arg1,
+    payloadLiftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    payloadLowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', null, 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
+    payloadTypeSize32: 40,
+    payloadTypeAlign32: 8,
+  });
+  
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.consume-body"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'Response.consumeBody',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => Response.consumeBody(rsc0, futureResult3)),
+    })
+    ;
+  } catch (err) {
+    
+    _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var [tuple4_0, tuple4_1] = ret;
+  
+  if (!(symbolAsyncIterator in tuple4_0)
+  && !(symbolIterator in tuple4_0)
+  && !(tuple4_0 instanceof _PlatformReadableStream)) {
+    _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple4_0});
+    throw new Error('unrecognized stream object (no supported stream protocol)');
+  }
+  
+  const cstate5 = getOrCreateAsyncState(0);
+  if (!cstate5) { throw new Error(`missing component state for component [0]`); }
+  
+  const { writeEnd: hostWriteEnd5, readEnd: readEnd5 } = createStream(cstate5, {
+    tableIdx: 0,
+    elemMeta: {
+      liftFn: _liftFlatU8,
+      lowerFn: _lowerFlatU8,
+      payloadTypeName: 'U8',
+      isNone: false,
+      isNumeric: true,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 1,
+      align32: 1,
+      size32: 1,
+      // TODO(feat): facilitate non utf8 string encoding for lowered streams
+      stringEncoding: 'utf8',
+      getReallocFn: undefined,
+    },
+  });
+  
+  const readFn5 = _genReadFnFromLowerableStream(tuple4_0);
+  
+  const hostInjectFn5 = _genStreamHostInjectFn({
+    readFn: readFn5,
+    hostWriteEnd: hostWriteEnd5,
+    readEnd: readEnd5,
+  });
+  readEnd5.setHostInjectFn(hostInjectFn5);
+  readEnd5.setHostDropFn(readFn5.drop);
+  
+  const streamWaitableIdx5 = readEnd5.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg2 >>> 0)) + 0, streamWaitableIdx5, true);
+  
+  if (!_isFutureLowerableObject(tuple4_1)) {
+    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple4_1});
+    throw new Error('unrecognized future object (not Promise/Thenable)');
+  }
+  
+  const cstate6 = getOrCreateAsyncState(0);
+  if (!cstate6) {
+    throw new Error(`missing component state for component [0]`);
+  }
+  
+  // TODO(feat): facilitate non utf8 string encoding for lowered futures
+  const stringEncoding6= 'utf8';
+  
+  let outermostReadEnd6;
+  let futuresList6= [];
+  let future6 = tuple4_1;
+  let nextFuture6;
+  let openedCount6= -1;
+  // Lower exactly this future layer. If its payload is another
+  // future, elemMeta.lowerFn recursively creates that endpoint.
+  let futureNestingLevel6= 0;
+  
+  while (futureNestingLevel6>= 0) {
+    const {
+      writeEnd,
+      writeEndWaitableIdx,
+      readEnd,
+      readEndWaitableIdx
+    } = createFuture(cstate6, {
+      tableIdx: 1,
+      elemMeta: {
+        liftFn: 
+        _liftFlatResult({
+          caseMetas: [['ok', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatOwn({
+              componentIdx: 0,
+              tableIdx: 0,
+              classNameFn: () => Fields,
+              createResourceFn: 
+              (handle) => {
+                const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+                let resourceObj = captureTable0.get(rep);
+                if (!resourceObj) {
+                  resourceObj = Object.create(Fields.prototype);
+                  Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+                  Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+                } else {
+                  captureTable0.delete(rep);
+                }
+                rscTableRemove(handleTable0, handle);
+                return resourceObj;
+              }
+              ,
+            })
+            , 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+            caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['infoCode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 2, 1],['alertMessage', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                variantPayloadFlatTypes: ['i32','i32'],
+                payloadMaybeNull: false,
+              })
+              , 12, 4],['fieldSize', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                variantPayloadFlatTypes: ['i32'],
+                payloadMaybeNull: false,
+              })
+              , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+            variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+          } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+          variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+        })
+        ,
+        lowerFn: 
+        _lowerFlatResult({
+          caseMetas: [
+          [ 'ok', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatOwn({
+              componentIdx: 0,
+              tableIdx: 0,
+              lowerFn: 
+              function lowerImportedOwnedHost_Fields(obj) {
+                if (!(obj instanceof Fields)) {
+                  throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+                }
+                let handle = obj[symbolRscHandle];
+                if (!handle) {
+                  const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+                  captureTable0.set(rep, obj);
+                  handle = rscTableCreateOwn(handleTable0, rep);
+                }
+                return handle;
+              }
+              ,
+            }), 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 40, 8, 8 ],
+          [ 'err', _lowerFlatVariant({
+            caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['infoCode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU16, 2, 2, 1],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU8, 1, 1, 1],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 2, 1 ],['alertMessage', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-header-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatStringAny, 8, 4, 2],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                payloadMaybeNull: false,
+              })
+              , 12, 4 ],['fieldSize', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatU32, 4, 4, 1],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                payloadMaybeNull: false,
+              })
+              , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+          } ), 40, 8, 8 ],
+          ],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+        })
+        ,
+        payloadTypeName: 'Result(TypeResultIndex(2))',
+        isNone: false,
+        isNumeric: false,
+        isBorrowed: false,
+        isAsyncValue: false,
+        flatCount: 8,
+        align32: 8,
+        size32: 40,
+        stringEncoding: stringEncoding6,
+        getReallocFn: undefined,
+      }
+    });
+    
+    const hostInjectFn6 = _genFutureHostInjectFn({
+      promise: future6,
+      stringEncoding: stringEncoding6,
+      hostWriteEnd: writeEnd,
+    });
+    readEnd.setHostInjectFn(hostInjectFn6);
+    
+    const meta6= {
+      isInnermost: futureNestingLevel6 === 0,
+      level: futureNestingLevel6,
+    };
+    
+    const innerFuture = future6;
+    future6= { };
+    future6[NESTED_FUTURE_SYMBOL] = meta6;
+    future6.readEndWaitableIdx = readEndWaitableIdx;
+    future6.writeEndWaitableIdx = writeEndWaitableIdx;
+    future6.futureTableIdx = 1;
+    future6.componentIdx = 0;
+    future6.then = async (resolve, reject) => {
+      let p;
+      if (openedCount6 === 0) {
+        p = innerFuture;
+      } else {
+        openedCount6++;
+        p = futuresList6[futuresList6.length - (openedCount6+ 1)];
+      }
+      
+      try {
+        resolve(await p);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    
+    outermostReadEnd6= readEnd;
+    
+    futuresList6.push(future6);
+    futureNestingLevel6--;
+  }
+  
+  const readEnd6 = outermostReadEnd6;
+  
+  // TODO: need to *lower* the internal future???
+  
+  const futureWaitableIdx6 = readEnd6.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg2 >>> 0)) + 4, futureWaitableIdx6, true);
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.consume-body"][Instruction::Return]', {
+    funcName: '[static]response.consume-body',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline55.fnName = 'wasi:http/types@0.3.0#Response.consumeBody';
+
+const _trampoline56 = function(arg0, arg1, arg2) {
   var len2 = arg1;
   var base2 = (arg0 >>> 0) >>> 0;
   if (base2 < 0 || len2 < 0 || len2 > 16777215 || base2 > memory0.buffer.byteLength || len2 > Math.floor((memory0.buffer.byteLength - base2) / 16)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
@@ -16123,9 +18794,9 @@ const _trampoline47 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline47.fnName = 'wasi:http/types@0.3.0#Fields.fromList';
+_trampoline56.fnName = 'wasi:http/types@0.3.0#Fields.fromList';
 
-const _trampoline48 = function(arg0, arg1, arg2, arg3) {
+const _trampoline57 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
   var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
@@ -16329,9 +19000,9 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline48.fnName = 'wasi:http/types@0.3.0#get';
+_trampoline57.fnName = 'wasi:http/types@0.3.0#get';
 
-const _trampoline49 = function(arg0, arg1) {
+const _trampoline58 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
@@ -16559,9 +19230,1507 @@ const _trampoline49 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline49.fnName = 'wasi:http/types@0.3.0#copyAll';
+_trampoline58.fnName = 'wasi:http/types@0.3.0#copyAll';
 
-const _trampoline50 = function(arg0, arg1) {
+const _trampoline59 = function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable0.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Fields.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  else {
+    captureTable0.delete(rep2);
+  }
+  rscTableRemove(handleTable0, handle1);
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      
+      const streamResult3 = streamNewFromLift({
+        componentIdx: 0,
+        streamTableIdx: 0,
+        streamEndWaitableIdx: arg2,
+        payloadLiftFn: _liftFlatU8,
+        payloadLowerFn: _lowerFlatU8,
+        payloadTypeSize32: 1,
+        payloadTypeAlign32: 1,
+      });
+      
+      variant4 = streamResult3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  
+  const futureResult5 = futureNewFromLift({
+    componentIdx: 0,
+    futureTableIdx: 1,
+    futureEndWaitableIdx: arg3,
+    payloadLiftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', 
+      _liftFlatOption({
+        caseMetas: [
+        ['none', null, 0, 0, 0, [] ],
+        ['some', _liftFlatOwn({
+          componentIdx: 0,
+          tableIdx: 0,
+          classNameFn: () => Fields,
+          createResourceFn: 
+          (handle) => {
+            const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+            let resourceObj = captureTable0.get(rep);
+            if (!resourceObj) {
+              resourceObj = Object.create(Fields.prototype);
+              Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+              Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+            } else {
+              captureTable0.delete(rep);
+            }
+            rscTableRemove(handleTable0, handle);
+            return resourceObj;
+          }
+          ,
+        })
+        , 4, 4, 1, ['i32'] ],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        variantPayloadFlatTypes: ['i32'],
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    payloadLowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatOwn({
+          componentIdx: 0,
+          tableIdx: 0,
+          lowerFn: 
+          function lowerImportedOwnedHost_Fields(obj) {
+            if (!(obj instanceof Fields)) {
+              throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+            }
+            let handle = obj[symbolRscHandle];
+            if (!handle) {
+              const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+              captureTable0.set(rep, obj);
+              handle = rscTableCreateOwn(handleTable0, rep);
+            }
+            return handle;
+          }
+          ,
+        }), 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
+    payloadTypeSize32: 40,
+    payloadTypeAlign32: 8,
+  });
+  
+  let variant9;
+  switch (arg4) {
+    case 0: {
+      variant9 = undefined;
+      break;
+    }
+    case 1: {
+      var handle7 = arg5;
+      
+      var rep8 = handleTable3[(handle7 << 1) + 1] % T_OWN;
+      var rsc6 = captureTable3.get(rep8);
+      if (!rsc6) {
+        rsc6 = Object.create(RequestOptions.prototype);
+        Object.defineProperty(rsc6, symbolRscHandle, { writable: true, value: handle7});
+        Object.defineProperty(rsc6, symbolRscRep, { writable: true, value: rep8});
+      }
+      
+      else {
+        captureTable3.delete(rep8);
+      }
+      rscTableRemove(handleTable3, handle7);
+      variant9 = rsc6;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.new"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'Request.new',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => Request.new(rsc0, variant4, futureResult5, variant9)),
+    })
+    ;
+  } catch (err) {
+    
+    _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var [tuple10_0, tuple10_1] = ret;
+  
+  if (!(tuple10_0 instanceof Request)) {
+    throw new TypeError('Resource error: Not a valid \"Request\" resource.');
+  }
+  
+  
+  var handle11 = tuple10_0[symbolRscHandle];
+  if (!handle11) {
+    const rep = (tuple10_0[symbolRscRep] ?? ++captureCnt1) >>> 0;
+    captureTable1.set(rep, tuple10_0);
+    handle11 = rscTableCreateOwn(handleTable1, rep);
+  }
+  
+  dataView(memory0).setInt32(((arg6 >>> 0)) + 0, handle11, true);
+  
+  if (!_isFutureLowerableObject(tuple10_1)) {
+    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple10_1});
+    throw new Error('unrecognized future object (not Promise/Thenable)');
+  }
+  
+  const cstate12 = getOrCreateAsyncState(0);
+  if (!cstate12) {
+    throw new Error(`missing component state for component [0]`);
+  }
+  
+  // TODO(feat): facilitate non utf8 string encoding for lowered futures
+  const stringEncoding12= 'utf8';
+  
+  let outermostReadEnd12;
+  let futuresList12= [];
+  let future12 = tuple10_1;
+  let nextFuture12;
+  let openedCount12= -1;
+  // Lower exactly this future layer. If its payload is another
+  // future, elemMeta.lowerFn recursively creates that endpoint.
+  let futureNestingLevel12= 0;
+  
+  while (futureNestingLevel12>= 0) {
+    const {
+      writeEnd,
+      writeEndWaitableIdx,
+      readEnd,
+      readEndWaitableIdx
+    } = createFuture(cstate12, {
+      tableIdx: 2,
+      elemMeta: {
+        liftFn: 
+        _liftFlatResult({
+          caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+            caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['infoCode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 2, 1],['alertMessage', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                variantPayloadFlatTypes: ['i32','i32'],
+                payloadMaybeNull: false,
+              })
+              , 12, 4],['fieldSize', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                variantPayloadFlatTypes: ['i32'],
+                payloadMaybeNull: false,
+              })
+              , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+            variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+          } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+          variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+        })
+        ,
+        lowerFn: 
+        _lowerFlatResult({
+          caseMetas: [
+          [ 'ok', null, 40, 8, 8 ],
+          [ 'err', _lowerFlatVariant({
+            caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['infoCode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU16, 2, 2, 1],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU8, 1, 1, 1],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 2, 1 ],['alertMessage', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-header-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatStringAny, 8, 4, 2],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                payloadMaybeNull: false,
+              })
+              , 12, 4 ],['fieldSize', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatU32, 4, 4, 1],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                payloadMaybeNull: false,
+              })
+              , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+          } ), 40, 8, 8 ],
+          ],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+        })
+        ,
+        payloadTypeName: 'Result(TypeResultIndex(3))',
+        isNone: false,
+        isNumeric: false,
+        isBorrowed: false,
+        isAsyncValue: false,
+        flatCount: 8,
+        align32: 8,
+        size32: 40,
+        stringEncoding: stringEncoding12,
+        getReallocFn: undefined,
+      }
+    });
+    
+    const hostInjectFn12 = _genFutureHostInjectFn({
+      promise: future12,
+      stringEncoding: stringEncoding12,
+      hostWriteEnd: writeEnd,
+    });
+    readEnd.setHostInjectFn(hostInjectFn12);
+    
+    const meta12= {
+      isInnermost: futureNestingLevel12 === 0,
+      level: futureNestingLevel12,
+    };
+    
+    const innerFuture = future12;
+    future12= { };
+    future12[NESTED_FUTURE_SYMBOL] = meta12;
+    future12.readEndWaitableIdx = readEndWaitableIdx;
+    future12.writeEndWaitableIdx = writeEndWaitableIdx;
+    future12.futureTableIdx = 2;
+    future12.componentIdx = 0;
+    future12.then = async (resolve, reject) => {
+      let p;
+      if (openedCount12 === 0) {
+        p = innerFuture;
+      } else {
+        openedCount12++;
+        p = futuresList12[futuresList12.length - (openedCount12+ 1)];
+      }
+      
+      try {
+        resolve(await p);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    
+    outermostReadEnd12= readEnd;
+    
+    futuresList12.push(future12);
+    futureNestingLevel12--;
+  }
+  
+  const readEnd12 = outermostReadEnd12;
+  
+  // TODO: need to *lower* the internal future???
+  
+  const futureWaitableIdx12 = readEnd12.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg6 >>> 0)) + 4, futureWaitableIdx12, true);
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.new"][Instruction::Return]', {
+    funcName: '[static]request.new',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline59.fnName = 'wasi:http/types@0.3.0#Request.new';
+
+const _trampoline60 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -16740,9 +20909,200 @@ const _trampoline50 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline50.fnName = 'wasi:http/types@0.3.0#getMethod';
+_trampoline60.fnName = 'wasi:http/types@0.3.0#getMethod';
 
-const _trampoline51 = function(arg0, arg1) {
+const _trampoline61 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4= {
+        tag: 'get',
+      };
+      break;
+    }
+    case 1: {
+      variant4= {
+        tag: 'head',
+      };
+      break;
+    }
+    case 2: {
+      variant4= {
+        tag: 'post',
+      };
+      break;
+    }
+    case 3: {
+      variant4= {
+        tag: 'put',
+      };
+      break;
+    }
+    case 4: {
+      variant4= {
+        tag: 'delete',
+      };
+      break;
+    }
+    case 5: {
+      variant4= {
+        tag: 'connect',
+      };
+      break;
+    }
+    case 6: {
+      variant4= {
+        tag: 'options',
+      };
+      break;
+    }
+    case 7: {
+      variant4= {
+        tag: 'trace',
+      };
+      break;
+    }
+    case 8: {
+      variant4= {
+        tag: 'patch',
+      };
+      break;
+    }
+    case 9: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      if (ptr3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - ptr3) / 1)) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr3, len3));
+      variant4= {
+        tag: 'other',
+        val: result3
+      };
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for Method');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-method"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setMethod',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setMethod(variant4)),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-method"][Instruction::Return]', {
+    funcName: '[method]request.set-method',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline61.fnName = 'wasi:http/types@0.3.0#setMethod';
+
+const _trampoline62 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -16881,9 +21241,147 @@ const _trampoline51 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline51.fnName = 'wasi:http/types@0.3.0#getPathWithQuery';
+_trampoline62.fnName = 'wasi:http/types@0.3.0#getPathWithQuery';
 
-const _trampoline52 = function(arg0, arg1) {
+const _trampoline63 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      if (ptr3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - ptr3) / 1)) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr3, len3));
+      variant4 = result3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-path-with-query"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setPathWithQuery',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setPathWithQuery(variant4)),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-path-with-query"][Instruction::Return]', {
+    funcName: '[method]request.set-path-with-query',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline63.fnName = 'wasi:http/types@0.3.0#setPathWithQuery';
+
+const _trampoline64 = function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
@@ -17041,9 +21539,9 @@ const _trampoline52 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline52.fnName = 'wasi:http/types@0.3.0#getScheme';
+_trampoline64.fnName = 'wasi:http/types@0.3.0#getScheme';
 
-const _trampoline60 = function(arg0, arg1) {
+const _trampoline72 = function(arg0, arg1) {
   _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -17178,9 +21676,9 @@ const _trampoline60 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline60.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
+_trampoline72.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
 
-const _trampoline62 = function(arg0) {
+const _trampoline76 = function(arg0) {
   _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -17435,9 +21933,765 @@ const _trampoline62 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline62.fnName = 'wasi:cli/stdin@0.3.0#readViaStream';
+_trampoline76.fnName = 'wasi:cli/stdin@0.3.0#readViaStream';
 
-const _trampoline65 = function(arg0) {
+const _trampoline77 = _maybeSyncGenerator(function*(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+  }
+  
+  else {
+    captureTable1.delete(rep2);
+  }
+  rscTableRemove(handleTable1, handle1);
+  _debugLog('[iface="wasi:http/client@0.3.0", function="send"] [Instruction::CallInterface] (async, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: true,
+      entryFnName: 'send',
+      getCallbackFn: () => null,
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  
+  const started = task.enterHost();
+  if (!started) {
+    _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
+  let ret;
+  
+  try {
+    const hostRet3 = yield  _withGlobalCurrentThreadMetaAsync({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => {
+        const hostRet = send(rsc0);
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }),
+    })
+    ;
+    ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
+    ? hostRet3
+    : { tag: 'ok', val: hostRet3};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var variant43 = ret;
+  switch (variant43.tag) {
+    case 'ok': {
+      const e = variant43.val;
+      dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 0, true);
+      
+      if (!(e instanceof Response)) {
+        throw new TypeError('Resource error: Not a valid \"Response\" resource.');
+      }
+      
+      
+      var handle4 = e[symbolRscHandle];
+      if (!handle4) {
+        const rep = (e[symbolRscRep] ?? ++captureCnt2) >>> 0;
+        captureTable2.set(rep, e);
+        handle4 = rscTableCreateOwn(handleTable2, rep);
+      }
+      
+      dataView(memory0).setInt32(((arg1 >>> 0)) + 8, handle4, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant43.val;
+      dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 1, true);
+      var variant42 = e;
+      switch (variant42.tag) {
+        case 'DNS-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 0, true);
+          break;
+        }
+        case 'DNS-error': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 1, true);
+          var {rcode: v5_0, infoCode: v5_1 } = e;
+          var variant7 = v5_0;
+          if (variant7 === null || variant7=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant7;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr6= encodeRes.ptr;
+            var len6 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len6, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr6, true);
+          }
+          var variant8 = v5_1;
+          if (variant8 === null || variant8=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant8;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt16(((arg1 >>> 0)) + 30, toUint16(e), true);
+          }
+          break;
+        }
+        case 'destination-not-found': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 2, true);
+          break;
+        }
+        case 'destination-unavailable': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 3, true);
+          break;
+        }
+        case 'destination-IP-prohibited': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 4, true);
+          break;
+        }
+        case 'destination-IP-unroutable': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 5, true);
+          break;
+        }
+        case 'connection-refused': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 6, true);
+          break;
+        }
+        case 'connection-terminated': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 7, true);
+          break;
+        }
+        case 'connection-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 8, true);
+          break;
+        }
+        case 'connection-read-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 9, true);
+          break;
+        }
+        case 'connection-write-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 10, true);
+          break;
+        }
+        case 'connection-limit-reached': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 11, true);
+          break;
+        }
+        case 'TLS-protocol-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 12, true);
+          break;
+        }
+        case 'TLS-certificate-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 13, true);
+          break;
+        }
+        case 'TLS-alert-received': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 14, true);
+          var {alertId: v9_0, alertMessage: v9_1 } = e;
+          var variant10 = v9_0;
+          if (variant10 === null || variant10=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant10;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 17, toUint8(e), true);
+          }
+          var variant12 = v9_1;
+          if (variant12 === null || variant12=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 0, true);
+          } else {
+            const e = variant12;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr11= encodeRes.ptr;
+            var len11 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 28, len11, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, ptr11, true);
+          }
+          break;
+        }
+        case 'HTTP-request-denied': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 15, true);
+          break;
+        }
+        case 'HTTP-request-length-required': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 16, true);
+          break;
+        }
+        case 'HTTP-request-body-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 17, true);
+          var variant13 = e;
+          if (variant13 === null || variant13=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant13;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setBigInt64(((arg1 >>> 0)) + 24, toUint64(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-method-invalid': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 18, true);
+          break;
+        }
+        case 'HTTP-request-URI-invalid': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 19, true);
+          break;
+        }
+        case 'HTTP-request-URI-too-long': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 20, true);
+          break;
+        }
+        case 'HTTP-request-header-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 21, true);
+          var variant14 = e;
+          if (variant14 === null || variant14=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant14;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-header-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 22, true);
+          var variant19 = e;
+          if (variant19 === null || variant19=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant19;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            var {fieldName: v15_0, fieldSize: v15_1 } = e;
+            var variant17 = v15_0;
+            if (variant17 === null || variant17=== undefined) {
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 0, true);
+            } else {
+              const e = variant17;
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 1, true);
+              
+              var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+                const state = getOrCreateAsyncState(0);
+                const previousMayLeave = state.mayLeave;
+                const meta = _getGlobalCurrentThreadMeta(0);
+                const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+                const previousStorage = thread?.storage;
+                if (thread) { thread.storage = [0, 0]; }
+                state.mayLeave = false;
+                const restore = () => {
+                  state.mayLeave = previousMayLeave;
+                  if (thread) { thread.storage = previousStorage; }
+                };
+                let result;
+                try {
+                  result = realloc0(...args);
+                } catch (err) {
+                  restore();
+                  throw err;
+                }
+                if (result && typeof result.then === 'function') {
+                  return Promise.resolve(result).finally(restore);
+                }
+                restore();
+                return result;
+              }), memory0);
+              var ptr16= encodeRes.ptr;
+              var len16 = encodeRes.len;
+              
+              dataView(memory0).setUint32(((arg1 >>> 0)) + 28, len16, true);
+              dataView(memory0).setUint32(((arg1 >>> 0)) + 24, ptr16, true);
+            }
+            var variant18 = v15_1;
+            if (variant18 === null || variant18=== undefined) {
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 32, 0, true);
+            } else {
+              const e = variant18;
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 32, 1, true);
+              dataView(memory0).setInt32(((arg1 >>> 0)) + 36, toUint32(e), true);
+            }
+          }
+          break;
+        }
+        case 'HTTP-request-trailer-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 23, true);
+          var variant20 = e;
+          if (variant20 === null || variant20=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant20;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-trailer-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 24, true);
+          var {fieldName: v21_0, fieldSize: v21_1 } = e;
+          var variant23 = v21_0;
+          if (variant23 === null || variant23=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant23;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr22= encodeRes.ptr;
+            var len22 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len22, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr22, true);
+          }
+          var variant24 = v21_1;
+          if (variant24 === null || variant24=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant24;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-incomplete': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 25, true);
+          break;
+        }
+        case 'HTTP-response-header-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 26, true);
+          var variant25 = e;
+          if (variant25 === null || variant25=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant25;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-header-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 27, true);
+          var {fieldName: v26_0, fieldSize: v26_1 } = e;
+          var variant28 = v26_0;
+          if (variant28 === null || variant28=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant28;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr27= encodeRes.ptr;
+            var len27 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len27, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr27, true);
+          }
+          var variant29 = v26_1;
+          if (variant29 === null || variant29=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant29;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-body-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 28, true);
+          var variant30 = e;
+          if (variant30 === null || variant30=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant30;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setBigInt64(((arg1 >>> 0)) + 24, toUint64(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-trailer-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 29, true);
+          var variant31 = e;
+          if (variant31 === null || variant31=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant31;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-trailer-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 30, true);
+          var {fieldName: v32_0, fieldSize: v32_1 } = e;
+          var variant34 = v32_0;
+          if (variant34 === null || variant34=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant34;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr33= encodeRes.ptr;
+            var len33 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len33, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr33, true);
+          }
+          var variant35 = v32_1;
+          if (variant35 === null || variant35=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant35;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-transfer-coding': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 31, true);
+          var variant37 = e;
+          if (variant37 === null || variant37=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant37;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr36= encodeRes.ptr;
+            var len36 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len36, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr36, true);
+          }
+          break;
+        }
+        case 'HTTP-response-content-coding': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 32, true);
+          var variant39 = e;
+          if (variant39 === null || variant39=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant39;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr38= encodeRes.ptr;
+            var len38 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len38, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr38, true);
+          }
+          break;
+        }
+        case 'HTTP-response-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 33, true);
+          break;
+        }
+        case 'HTTP-upgrade-failed': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 34, true);
+          break;
+        }
+        case 'HTTP-protocol-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 35, true);
+          break;
+        }
+        case 'loop-detected': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 36, true);
+          break;
+        }
+        case 'configuration-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 37, true);
+          break;
+        }
+        case 'internal-error': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 38, true);
+          var variant41 = e;
+          if (variant41 === null || variant41=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant41;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
+              const state = getOrCreateAsyncState(0);
+              const previousMayLeave = state.mayLeave;
+              const meta = _getGlobalCurrentThreadMeta(0);
+              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
+              const previousStorage = thread?.storage;
+              if (thread) { thread.storage = [0, 0]; }
+              state.mayLeave = false;
+              const restore = () => {
+                state.mayLeave = previousMayLeave;
+                if (thread) { thread.storage = previousStorage; }
+              };
+              let result;
+              try {
+                result = realloc0(...args);
+              } catch (err) {
+                restore();
+                throw err;
+              }
+              if (result && typeof result.then === 'function') {
+                return Promise.resolve(result).finally(restore);
+              }
+              restore();
+              return result;
+            }), memory0);
+            var ptr40= encodeRes.ptr;
+            var len40 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len40, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr40, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant42.tag)}\` (received \`${variant42}\`) specified for \`ErrorCode\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant43, valueType: typeof variant43});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  task.resolve([ret]); task.exit(); return ret;
+});
+_trampoline77.fnName = 'wasi:http/client@0.3.0#send';
+
+const _trampoline78 = function(arg0) {
   _debugLog('[iface="wasi:random/insecure-seed@0.3.0", function="get-insecure-seed"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -17520,9 +22774,9 @@ const _trampoline65 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline65.fnName = 'wasi:random/insecure-seed@0.3.0#getInsecureSeed';
+_trampoline78.fnName = 'wasi:random/insecure-seed@0.3.0#getInsecureSeed';
 
-const _trampoline67 = function(arg0, arg1, arg2) {
+const _trampoline80 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -17750,7 +23004,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -17820,9 +23074,9 @@ const _trampoline67 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline67.fnName = 'wasi:filesystem/types@0.3.0#readViaStream';
+_trampoline80.fnName = 'wasi:filesystem/types@0.3.0#readViaStream';
 
-const _trampoline68 = async function(arg0, arg1) {
+const _trampoline81 = async function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -18349,9 +23603,9 @@ const _trampoline68 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline68.fnName = 'wasi:filesystem/types@0.3.0#getFlags';
+_trampoline81.fnName = 'wasi:filesystem/types@0.3.0#getFlags';
 
-const _trampoline69 = async function(arg0, arg1) {
+const _trampoline82 = async function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -19061,9 +24315,9 @@ const _trampoline69 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline69.fnName = 'wasi:filesystem/types@0.3.0#stat';
+_trampoline82.fnName = 'wasi:filesystem/types@0.3.0#stat';
 
-const _trampoline70 = async function(arg0, arg1) {
+const _trampoline83 = async function(arg0, arg1) {
   var handle1 = arg0;
   
   var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
@@ -19585,9 +24839,9 @@ const _trampoline70 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline70.fnName = 'wasi:filesystem/types@0.3.0#metadataHash';
+_trampoline83.fnName = 'wasi:filesystem/types@0.3.0#metadataHash';
 
-const _trampoline71 = function(arg0) {
+const _trampoline84 = function(arg0) {
   _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-environment"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -19770,7 +25024,7 @@ const _trampoline71 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline71.fnName = 'wasi:cli/environment@0.3.0#getEnvironment';
+_trampoline84.fnName = 'wasi:cli/environment@0.3.0#getEnvironment';
 
 const handleTable4 = [T_FLAG, 0];
 handleTable4._createdReps = new Set();
@@ -19783,7 +25037,7 @@ let captureCnt4= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable4, captures: captureTable4 });
 HANDLE_TABLES[4] = handleTable4;
 
-const _trampoline72 = function(arg0) {
+const _trampoline85 = function(arg0) {
   _debugLog('[iface="wasi:cli/terminal-stdin@0.3.0", function="get-terminal-stdin"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -19884,7 +25138,7 @@ const _trampoline72 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline72.fnName = 'wasi:cli/terminal-stdin@0.3.0#getTerminalStdin';
+_trampoline85.fnName = 'wasi:cli/terminal-stdin@0.3.0#getTerminalStdin';
 
 const handleTable5 = [T_FLAG, 0];
 handleTable5._createdReps = new Set();
@@ -19897,7 +25151,7 @@ let captureCnt5= 0;
 STORE_TRAP.resourceTables.push({ handles: handleTable5, captures: captureTable5 });
 HANDLE_TABLES[5] = handleTable5;
 
-const _trampoline73 = function(arg0) {
+const _trampoline86 = function(arg0) {
   _debugLog('[iface="wasi:cli/terminal-stdout@0.3.0", function="get-terminal-stdout"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -19998,9 +25252,9 @@ const _trampoline73 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline73.fnName = 'wasi:cli/terminal-stdout@0.3.0#getTerminalStdout';
+_trampoline86.fnName = 'wasi:cli/terminal-stdout@0.3.0#getTerminalStdout';
 
-const _trampoline74 = function(arg0) {
+const _trampoline87 = function(arg0) {
   _debugLog('[iface="wasi:cli/terminal-stderr@0.3.0", function="get-terminal-stderr"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -20101,9 +25355,9 @@ const _trampoline74 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline74.fnName = 'wasi:cli/terminal-stderr@0.3.0#getTerminalStderr';
+_trampoline87.fnName = 'wasi:cli/terminal-stderr@0.3.0#getTerminalStderr';
 
-const _trampoline75 = function(arg0) {
+const _trampoline88 = function(arg0) {
   _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -20186,9 +25440,9 @@ const _trampoline75 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline75.fnName = 'wasi:clocks/system-clock@0.3.0#now$1';
+_trampoline88.fnName = 'wasi:clocks/system-clock@0.3.0#now$1';
 
-const _trampoline76 = function(arg0) {
+const _trampoline89 = function(arg0) {
   _debugLog('[iface="wasi:filesystem/preopens@0.3.0", function="get-directories"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -20354,7 +25608,7 @@ const _trampoline76 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline76.fnName = 'wasi:filesystem/preopens@0.3.0#getDirectories';
+_trampoline89.fnName = 'wasi:filesystem/preopens@0.3.0#getDirectories';
 let exports2;
 let callback_0;
 
@@ -20391,7 +25645,7 @@ async function handle(arg0) {
   });
   task.setCalleeIsAsync(true);
   task.setFuncTypeIsAsync(true);
-  task.setReturnResultTypeIdx(49);
+  task.setReturnResultTypeIdx(37);
   
   
   const started = await task.enter();
@@ -20640,7 +25894,14 @@ let trampoline3 = _lowerImportBackwardsCompat.bind(null, {
   getReallocFn: undefined,
   importFn: _trampoline3,
 });
-function trampoline4(handle) {
+
+const trampoline4Cancel = subtaskCancel.bind(null, 0, false);
+const trampoline4 = _conditionalSuspending1I32ToI32(
+_guardTrap(0, trampoline4Cancel, true),
+_suspendingImport(0, (subtaskRep) => trampoline4Cancel(subtaskRep, true)),
+);
+
+function trampoline5(handle) {
   const handleEntry = rscTableRemove(handleTable3, handle);
   if (handleEntry.own) {
     
@@ -20654,7 +25915,7 @@ function trampoline4(handle) {
     }
   }
 }
-const trampoline5 = streamNew.bind(null, {
+const trampoline6 = streamNew.bind(null, {
   streamTableIdx: 0,
   callerComponentIdx: 0,
   elemMeta: {
@@ -20673,9 +25934,9 @@ const trampoline5 = streamNew.bind(null, {
 });
 
 
-const trampoline6 = futureNew.bind(null, {
+const trampoline7 = futureNew.bind(null, {
   componentIdx: 0,
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -21324,7 +26585,7 @@ const trampoline6 = futureNew.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(3))',
+    payloadTypeName: 'Result(TypeResultIndex(2))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -21336,11 +26597,11 @@ const trampoline6 = futureNew.bind(null, {
   },
 });
 
-let trampoline7 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 7,
+let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 8,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline7.manuallyAsync,
+  isManualAsync: _trampoline8.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
@@ -21369,13 +26630,48 @@ let trampoline7 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline7,
+  importFn: _trampoline8,
 });
-let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 8,
+let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 9,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline8.manuallyAsync,
+  isManualAsync: _trampoline9.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 3,
+    lowerFn: 
+    function lowerImportedOwnedHost_RequestOptions(obj) {
+      if (!(obj instanceof RequestOptions)) {
+        throw new TypeError('Resource error: Not a valid \"RequestOptions\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt3) >>> 0;
+        captureTable3.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable3, rep);
+      }
+      return handle;
+    }
+    ,
+  })],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline9,
+});
+let trampoline10 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 10,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline10.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 3)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
@@ -21404,13 +26700,31 @@ let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline8,
+  importFn: _trampoline10,
 });
-let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 9,
+let trampoline11 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 11,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline9.manuallyAsync,
+  isManualAsync: _trampoline11.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  resultLowerFns: [_lowerFlatU16],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline11,
+});
+let trampoline12 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 12,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline12.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 2),_liftFlatU16],
   resultLowerFns: [
   _lowerFlatResult({
@@ -21433,51 +26747,62 @@ let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline9,
+  importFn: _trampoline12,
 });
-const trampoline10 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelWrite.bind(null, {
+let trampoline13 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 13,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline13.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  resultLowerFns: [_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 0,
+    lowerFn: 
+    function lowerImportedOwnedHost_Fields(obj) {
+      if (!(obj instanceof Fields)) {
+        throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+        captureTable0.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable0, rep);
+      }
+      return handle;
+    }
+    ,
+  })],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline13,
+});
+const trampoline14 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelWrite.bind(null, {
   streamTableIdx: 0,
   isAsync: false,
   componentIdx: 0,
 })));
-const trampoline11 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelRead.bind(null, {
+const trampoline15 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelRead.bind(null, {
   streamTableIdx: 0,
   isAsync: false,
   componentIdx: 0,
 })));
-const trampoline12 = streamDropWritable.bind(null, {
+const trampoline16 = streamDropWritable.bind(null, {
   streamTableIdx: 0,
   componentIdx: 0,
 });
 
-const trampoline13 = streamDropReadable.bind(null, {
+const trampoline17 = streamDropReadable.bind(null, {
   streamTableIdx: 0,
   componentIdx: 0,
 });
-
-const trampoline14 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-  isAsync: false,
-})));
-const trampoline15 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-  isAsync: false,
-})));
-
-const trampoline16 = futureDropWritable.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-},
-);
-
-
-const trampoline17 = futureDropReadable.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-},
-);
 
 const trampoline18 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
   futureTableIdx: 1,
@@ -21503,10 +26828,34 @@ const trampoline21 = futureDropReadable.bind(null, {
 },
 );
 
-
-const trampoline22 = futureNew.bind(null, {
+const trampoline22 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
+  futureTableIdx: 2,
   componentIdx: 0,
-  futureTableIdx: 1,
+  isAsync: false,
+})));
+const trampoline23 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+  isAsync: false,
+})));
+
+const trampoline24 = futureDropWritable.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+},
+);
+
+
+const trampoline25 = futureDropReadable.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+},
+);
+
+
+const trampoline26 = futureNew.bind(null, {
+  componentIdx: 0,
+  futureTableIdx: 2,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -22093,7 +27442,7 @@ const trampoline22 = futureNew.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
+    payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -22105,22 +27454,23 @@ const trampoline22 = futureNew.bind(null, {
   },
 });
 
-const trampoline23 = waitableSetNew.bind(null, 0);
+const trampoline27 = waitableSetNew.bind(null, 0);
 
-const trampoline24 = waitableJoin.bind(null, 0);
+const trampoline28 = waitableJoin.bind(null, 0);
 
-const trampoline25 = waitableSetDrop.bind(null, 0);
+const trampoline29 = waitableSetDrop.bind(null, 0);
 
-const trampoline26 = taskCancel.bind(null, 0);
+const trampoline30 = taskCancel.bind(null, 0);
 
+const trampoline31 = subtaskDrop.bind(null, 0);
 
-const trampoline27 = futureDropReadable.bind(null, {
+const trampoline32 = futureDropReadable.bind(null, {
   futureTableIdx: 0,
   componentIdx: 0,
 },
 );
 
-function trampoline28(handle) {
+function trampoline33(handle) {
   const handleEntry = rscTableRemove(handleTable4, handle);
   if (handleEntry.own) {
     
@@ -22134,7 +27484,7 @@ function trampoline28(handle) {
     }
   }
 }
-function trampoline29(handle) {
+function trampoline34(handle) {
   const handleEntry = rscTableRemove(handleTable5, handle);
   if (handleEntry.own) {
     
@@ -22148,7 +27498,7 @@ function trampoline29(handle) {
     }
   }
 }
-function trampoline30(handle) {
+function trampoline35(handle) {
   const handleEntry = rscTableRemove(handleTable6, handle);
   if (handleEntry.own) {
     
@@ -22163,25 +27513,17 @@ function trampoline30(handle) {
   }
 }
 
-const trampoline31 = futureDropReadable.bind(null, {
+const trampoline36 = futureDropReadable.bind(null, {
   futureTableIdx: 3,
   componentIdx: 0,
 },
 );
 
-
-const trampoline32Cancel = subtaskCancel.bind(null, 0, false);
-const trampoline32 = _conditionalSuspending1I32ToI32(
-_guardTrap(0, trampoline32Cancel, true),
-_suspendingImport(0, (subtaskRep) => trampoline32Cancel(subtaskRep, true)),
-);
-
-const trampoline33 = subtaskDrop.bind(null, 0);
-let trampoline34 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 34,
+let trampoline37 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 37,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline34.manuallyAsync,
+  isManualAsync: _trampoline37.manuallyAsync,
   paramLiftFns: [
   _liftFlatResult({
     caseMetas: [['ok', null, 0, 0, 0, []],['err', null, 0, 0, 0, []],],
@@ -22202,13 +27544,13 @@ let trampoline34 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline34,
+  importFn: _trampoline37,
 });
-let trampoline35 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 35,
+let trampoline38 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 38,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline35.manuallyAsync,
+  isManualAsync: _trampoline38.manuallyAsync,
   paramLiftFns: [_liftFlatU8],
   resultLowerFns: [],
   hasResultPointer: false,
@@ -22220,13 +27562,13 @@ let trampoline35 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline35,
+  importFn: _trampoline38,
 });
-let trampoline36 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 36,
+let trampoline39 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 39,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline36.manuallyAsync,
+  isManualAsync: _trampoline39.manuallyAsync,
   paramLiftFns: [_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 0,
@@ -22291,13 +27633,13 @@ let trampoline36 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline36,
+  importFn: _trampoline39,
 });
-let trampoline37 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 37,
+let trampoline40 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 40,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline37.manuallyAsync,
+  isManualAsync: _trampoline40.manuallyAsync,
   paramLiftFns: [_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 0,
@@ -22362,13 +27704,13 @@ let trampoline37 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline37,
+  importFn: _trampoline40,
 });
-let trampoline38 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 38,
+let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 41,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline38.manuallyAsync,
+  isManualAsync: _trampoline41.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatU64],
   hasResultPointer: false,
@@ -22380,13 +27722,13 @@ let trampoline38 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline38,
+  importFn: _trampoline41,
 });
-let trampoline39 = _suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 39,
+let trampoline42 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 42,
   componentIdx: 0,
   isAsync: true,
-  isManualAsync: _trampoline39.manuallyAsync,
+  isManualAsync: _trampoline42.manuallyAsync,
   paramLiftFns: [_liftFlatU64],
   resultLowerFns: [],
   hasResultPointer: false,
@@ -22398,13 +27740,13 @@ let trampoline39 = _suspendingImport(0, _lowerImport.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline39,
+  importFn: _trampoline42,
 }), true, false, false);
-let trampoline40 = _suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 40,
+let trampoline43 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 43,
   componentIdx: 0,
   isAsync: true,
-  isManualAsync: _trampoline40.manuallyAsync,
+  isManualAsync: _trampoline43.manuallyAsync,
   paramLiftFns: [_liftFlatU64],
   resultLowerFns: [],
   hasResultPointer: false,
@@ -22416,13 +27758,13 @@ let trampoline40 = _suspendingImport(0, _lowerImport.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline40,
+  importFn: _trampoline43,
 }), true, false, false);
-let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 41,
+let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 44,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline41.manuallyAsync,
+  isManualAsync: _trampoline44.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 }),_liftFlatU64],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 3,
@@ -22489,7 +27831,7 @@ let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -22509,13 +27851,13 @@ let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline41,
+  importFn: _trampoline44,
 });
-let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 42,
+let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 45,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline42.manuallyAsync,
+  isManualAsync: _trampoline45.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 3,
@@ -22582,7 +27924,7 @@ let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -22602,13 +27944,62 @@ let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline42,
+  importFn: _trampoline45,
 });
-let trampoline43 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 43,
+let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 46,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline43.manuallyAsync,
+  isManualAsync: _trampoline46.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatVariant({
+      caseMetas: [["HTTP", null, 0, 0, 0, []],["HTTPS", null, 0, 0, 0, []],["other", _liftFlatStringAny, 8, 4, 2, ['i32','i32']],],
+      variantSize32: 12,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 3,
+      variantPayloadFlatTypes: ['i32','i32'],
+    } ), 12, 4, 3, ['i32','i32','i32'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 4,
+    variantPayloadFlatTypes: ['i32','i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline46,
+});
+let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 47,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline47.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -22632,13 +28023,55 @@ let trampoline43 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline43,
+  importFn: _trampoline47,
 });
-let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 44,
+let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 48,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline44.manuallyAsync,
+  isManualAsync: _trampoline48.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+    ],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline48,
+});
+let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 49,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline49.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -22679,13 +28112,13 @@ let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline44,
+  importFn: _trampoline49,
 });
-let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 45,
+let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 50,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline45.manuallyAsync,
+  isManualAsync: _trampoline50.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
     tableIdx: 1,
@@ -22706,7 +28139,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
     }
     ,
   })
-  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 })],
+  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
     componentIdx: 0,
@@ -22725,7 +28158,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
     },
   })
   , 4, 4],[_lowerFlatFuture({
-    futureTableIdx: 2,
+    futureTableIdx: 1,
     futureNestingLevel: 0,
     componentIdx: 0,
     elemMeta: {
@@ -23376,7 +28809,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 8,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(3))',
+      payloadTypeName: 'Result(TypeResultIndex(2))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -23396,13 +28829,193 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline45,
+  importFn: _trampoline50,
 });
-let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 46,
+let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 51,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline46.manuallyAsync,
+  isManualAsync: _trampoline51.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline51,
+});
+let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 52,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline52.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline52,
+});
+let trampoline53 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 53,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline53.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline53,
+});
+let trampoline54 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 54,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline54.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
     tableIdx: 0,
@@ -23436,7 +29049,7 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
     variantPayloadFlatTypes: ['i32'],
     payloadMaybeNull: false,
   })
-  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
+  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
     componentIdx: 0,
     tableIdx: 2,
@@ -23455,7 +29068,7 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
     }
     ,
   }), 4, 4],[_lowerFlatFuture({
-    futureTableIdx: 1,
+    futureTableIdx: 2,
     futureNestingLevel: 0,
     componentIdx: 0,
     elemMeta: {
@@ -24044,6 +29657,723 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 8,
       })
       ,
+      payloadTypeName: 'Result(TypeResultIndex(3))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 8,
+      align32: 8,
+      size32: 40,
+    },
+  })
+  , 4, 4],], size32: 8, align32: 4 })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline54,
+});
+let trampoline55 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 55,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline55.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 2,
+    classNameFn: () => Response,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable2[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable2.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Response.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable2.delete(rep);
+      }
+      rscTableRemove(handleTable2, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
+  resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
+    streamTableIdx: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: _liftFlatU8,
+      lowerFn: _lowerFlatU8,
+      payloadTypeName: 'U8',
+      isNone: false,
+      isNumeric: true,
+      isBorrowed: false,
+      isAsyncValue: false,
+      typedArray: Uint8Array,
+      flatCount: 1,
+      align32: 1,
+      size32: 1,
+    },
+  })
+  , 4, 4],[_lowerFlatFuture({
+    futureTableIdx: 1,
+    futureNestingLevel: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: 
+      _liftFlatResult({
+        caseMetas: [['ok', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatOwn({
+            componentIdx: 0,
+            tableIdx: 0,
+            classNameFn: () => Fields,
+            createResourceFn: 
+            (handle) => {
+              const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+              let resourceObj = captureTable0.get(rep);
+              if (!resourceObj) {
+                resourceObj = Object.create(Fields.prototype);
+                Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+                Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+              } else {
+                captureTable0.delete(rep);
+              }
+              rscTableRemove(handleTable0, handle);
+              return resourceObj;
+            }
+            ,
+          })
+          , 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+          caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['infoCode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 2, 1],['alertMessage', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+          variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+        } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+        variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+      })
+      ,
+      lowerFn: 
+      _lowerFlatResult({
+        caseMetas: [
+        [ 'ok', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatOwn({
+            componentIdx: 0,
+            tableIdx: 0,
+            lowerFn: 
+            function lowerImportedOwnedHost_Fields(obj) {
+              if (!(obj instanceof Fields)) {
+                throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+              }
+              let handle = obj[symbolRscHandle];
+              if (!handle) {
+                const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+                captureTable0.set(rep, obj);
+                handle = rscTableCreateOwn(handleTable0, rep);
+              }
+              return handle;
+            }
+            ,
+          }), 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 40, 8, 8 ],
+        [ 'err', _lowerFlatVariant({
+          caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['infoCode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU16, 2, 2, 1],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU8, 1, 1, 1],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 2, 1 ],['alertMessage', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-header-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+        } ), 40, 8, 8 ],
+        ],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+      })
+      ,
       payloadTypeName: 'Result(TypeResultIndex(2))',
       isNone: false,
       isNumeric: false,
@@ -24064,13 +30394,13 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline46,
+  importFn: _trampoline55,
 });
-let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 47,
+let trampoline56 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 56,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline47.manuallyAsync,
+  isManualAsync: _trampoline56.manuallyAsync,
   paramLiftFns: [_liftFlatList({
     elemLiftFn: _liftFlatTuple({ elemLiftFns: [[_liftFlatStringAny, 8, 4],[_liftFlatList({
       elemLiftFn: _liftFlatU8,
@@ -24138,13 +30468,13 @@ let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline47,
+  importFn: _trampoline56,
 });
-let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 48,
+let trampoline57 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 57,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline48.manuallyAsync,
+  isManualAsync: _trampoline57.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 0),_liftFlatStringAny],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatList({
@@ -24166,13 +30496,13 @@ let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline48,
+  importFn: _trampoline57,
 });
-let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 49,
+let trampoline58 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 58,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline49.manuallyAsync,
+  isManualAsync: _trampoline58.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 0)],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStringAny, 8, 4],[_lowerFlatList({
@@ -24194,13 +30524,714 @@ let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline49,
+  importFn: _trampoline58,
 });
-let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 50,
+let trampoline59 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 59,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline50.manuallyAsync,
+  isManualAsync: _trampoline59.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 0,
+    classNameFn: () => Fields,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable0.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Fields.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable0.delete(rep);
+      }
+      rscTableRemove(handleTable0, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ,
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStream({ streamTableIdx: 0, componentIdx: 0 }), 4, 4, 1, ['i32'] ],
+    ],
+    variantSize32: 8,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i32'],
+    payloadMaybeNull: false,
+  })
+  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 }),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatOwn({
+      componentIdx: 0,
+      tableIdx: 3,
+      classNameFn: () => RequestOptions,
+      createResourceFn: 
+      (handle) => {
+        const rep = handleTable3[(handle << 1) + 1] % T_OWN;
+        let resourceObj = captureTable3.get(rep);
+        if (!resourceObj) {
+          resourceObj = Object.create(RequestOptions.prototype);
+          Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+          Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+        } else {
+          captureTable3.delete(rep);
+        }
+        rscTableRemove(handleTable3, handle);
+        return resourceObj;
+      }
+      ,
+    })
+    , 4, 4, 1, ['i32'] ],
+    ],
+    variantSize32: 8,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 1,
+    lowerFn: 
+    function lowerImportedOwnedHost_Request(obj) {
+      if (!(obj instanceof Request)) {
+        throw new TypeError('Resource error: Not a valid \"Request\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
+        captureTable1.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable1, rep);
+      }
+      return handle;
+    }
+    ,
+  }), 4, 4],[_lowerFlatFuture({
+    futureTableIdx: 2,
+    futureNestingLevel: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: 
+      _liftFlatResult({
+        caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+          caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['infoCode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 2, 1],['alertMessage', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+          variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+        } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+        variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+      })
+      ,
+      lowerFn: 
+      _lowerFlatResult({
+        caseMetas: [
+        [ 'ok', null, 40, 8, 8 ],
+        [ 'err', _lowerFlatVariant({
+          caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['infoCode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU16, 2, 2, 1],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU8, 1, 1, 1],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 2, 1 ],['alertMessage', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-header-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+        } ), 40, 8, 8 ],
+        ],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+      })
+      ,
+      payloadTypeName: 'Result(TypeResultIndex(3))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 8,
+      align32: 8,
+      size32: 40,
+    },
+  })
+  , 4, 4],], size32: 8, align32: 4 })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline59,
+});
+let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 60,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline60.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatVariant({
     caseMetas: [[ "get", null, 0, 0, 0 ],[ "head", null, 0, 0, 0 ],[ "post", null, 0, 0, 0 ],[ "put", null, 0, 0, 0 ],[ "delete", null, 0, 0, 0 ],[ "connect", null, 0, 0, 0 ],[ "options", null, 0, 0, 0 ],[ "trace", null, 0, 0, 0 ],[ "patch", null, 0, 0, 0 ],[ "other", _lowerFlatStringAny, 8, 4, 2 ],],
@@ -24218,13 +31249,49 @@ let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline50,
+  importFn: _trampoline60,
 });
-let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 51,
+let trampoline61 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 61,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline51.manuallyAsync,
+  isManualAsync: _trampoline61.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),_liftFlatVariant({
+    caseMetas: [["get", null, 0, 0, 0, []],["head", null, 0, 0, 0, []],["post", null, 0, 0, 0, []],["put", null, 0, 0, 0, []],["delete", null, 0, 0, 0, []],["connect", null, 0, 0, 0, []],["options", null, 0, 0, 0, []],["trace", null, 0, 0, 0, []],["patch", null, 0, 0, 0, []],["other", _liftFlatStringAny, 8, 4, 2, ['i32','i32']],],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+  } )],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline61,
+});
+let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 62,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline62.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -24248,13 +31315,55 @@ let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline51,
+  importFn: _trampoline62,
 });
-let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 52,
+let trampoline63 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 63,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline52.manuallyAsync,
+  isManualAsync: _trampoline63.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+    ],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline63,
+});
+let trampoline64 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 64,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline64.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -24284,16 +31393,16 @@ let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline52,
+  importFn: _trampoline64,
 });
-const trampoline53 = futureWrite.bind(null, {
+const trampoline65 = futureWrite.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: undefined,
   getReallocFn: undefined,
   stringEncoding: 'utf8',
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -24942,7 +32051,7 @@ const trampoline53 = futureWrite.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(3))',
+    payloadTypeName: 'Result(TypeResultIndex(2))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -24954,14 +32063,14 @@ const trampoline53 = futureWrite.bind(null, {
   },
   isAsync: true,
 });
-const trampoline54 = futureRead.bind(null, {
+const trampoline66 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: 0,
   getReallocFn: () => realloc0,
   stringEncoding: 'utf8',
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -25610,6 +32719,612 @@ const trampoline54 = futureRead.bind(null, {
       variantFlatCount: 8,
     })
     ,
+    payloadTypeName: 'Result(TypeResultIndex(2))',
+    isNone: false,
+    isNumeric: false,
+    isBorrowed: false,
+    isAsyncValue: false,
+    typedArray: undefined,
+    flatCount: 8,
+    align32: 8,
+    size32: 40,
+  },
+  isAsync: true,
+});
+const trampoline67 = futureWrite.bind(null, {
+  componentIdx: 0,
+  memoryIdx: 0,
+  getMemoryFn: () => memory0,
+  reallocIdx: undefined,
+  getReallocFn: undefined,
+  stringEncoding: 'utf8',
+  futureTableIdx: 2,
+  elemMeta: {
+    liftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    lowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', null, 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
     payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
@@ -25622,620 +33337,14 @@ const trampoline54 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-const trampoline55 = futureWrite.bind(null, {
-  componentIdx: 0,
-  memoryIdx: 0,
-  getMemoryFn: () => memory0,
-  reallocIdx: undefined,
-  getReallocFn: undefined,
-  stringEncoding: 'utf8',
-  futureTableIdx: 1,
-  elemMeta: {
-    liftFn: 
-    _liftFlatResult({
-      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
-        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['infoCode', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
-          ],
-          variantSize32: 4,
-          variantAlign32: 2,
-          variantPayloadOffset32: 2,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
-          ],
-          variantSize32: 2,
-          variantAlign32: 1,
-          variantPayloadOffset32: 1,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 2, 1],['alertMessage', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i64'],
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
-          _liftFlatOption({
-            caseMetas: [
-            ['none', null, 0, 0, 0, [] ],
-            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-            ],
-            variantSize32: 12,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 3,
-            variantPayloadFlatTypes: ['i32','i32'],
-            payloadMaybeNull: false,
-          })
-          , 12, 4],['fieldSize', 
-          _liftFlatOption({
-            caseMetas: [
-            ['none', null, 0, 0, 0, [] ],
-            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-            ],
-            variantSize32: 8,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 2,
-            variantPayloadFlatTypes: ['i32'],
-            payloadMaybeNull: false,
-          })
-          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
-          ],
-          variantSize32: 24,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 6,
-          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i64'],
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],],
-        variantSize32: 32,
-        variantAlign32: 8,
-        variantPayloadOffset32: 8,
-        variantFlatCount: 7,
-        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
-      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
-      variantSize32: 40,
-      variantAlign32: 8,
-      variantPayloadOffset32: 8,
-      variantFlatCount: 8,
-      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
-    })
-    ,
-    lowerFn: 
-    _lowerFlatResult({
-      caseMetas: [
-      [ 'ok', null, 40, 8, 8 ],
-      [ 'err', _lowerFlatVariant({
-        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['infoCode', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU16, 2, 2, 1],
-          ],
-          variantSize32: 4,
-          variantAlign32: 2,
-          variantPayloadOffset32: 2,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU8, 1, 1, 1],
-          ],
-          variantSize32: 2,
-          variantAlign32: 1,
-          variantPayloadOffset32: 1,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 2, 1 ],['alertMessage', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU64, 8, 8, 1],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-request-header-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
-          _lowerFlatOption({
-            caseMetas: [
-            [ 'none', null, 0, 0, 0 ],
-            [ 'some', _lowerFlatStringAny, 8, 4, 2],
-            ],
-            variantSize32: 12,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 3,
-            payloadMaybeNull: false,
-          })
-          , 12, 4 ],['fieldSize', 
-          _lowerFlatOption({
-            caseMetas: [
-            [ 'none', null, 0, 0, 0 ],
-            [ 'some', _lowerFlatU32, 4, 4, 1],
-            ],
-            variantSize32: 8,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 2,
-            payloadMaybeNull: false,
-          })
-          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
-          ],
-          variantSize32: 24,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 6,
-          payloadMaybeNull: false,
-        })
-        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU64, 8, 8, 1],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],],
-        variantSize32: 32,
-        variantAlign32: 8,
-        variantPayloadOffset32: 8,
-        variantFlatCount: 7,
-      } ), 40, 8, 8 ],
-      ],
-      variantSize32: 40,
-      variantAlign32: 8,
-      variantPayloadOffset32: 8,
-      variantFlatCount: 8,
-    })
-    ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
-    isNone: false,
-    isNumeric: false,
-    isBorrowed: false,
-    isAsyncValue: false,
-    typedArray: undefined,
-    flatCount: 8,
-    align32: 8,
-    size32: 40,
-  },
-  isAsync: true,
-});
-const trampoline56 = futureRead.bind(null, {
+const trampoline68 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: 0,
   getReallocFn: () => realloc0,
   stringEncoding: 'utf8',
-  futureTableIdx: 1,
+  futureTableIdx: 2,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -26822,7 +33931,7 @@ const trampoline56 = futureRead.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
+    payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -26834,7 +33943,7 @@ const trampoline56 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-const trampoline57 = streamWrite.bind(null, {
+const trampoline69 = streamWrite.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -26857,7 +33966,7 @@ const trampoline57 = streamWrite.bind(null, {
     size32: 1,
   },
 });
-const trampoline58 = streamRead.bind(null, {
+const trampoline70 = streamRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -26880,7 +33989,7 @@ const trampoline58 = streamRead.bind(null, {
     size32: 1,
   },
 });
-const trampoline59 = taskReturn.bind(null, {
+const trampoline71 = taskReturn.bind(null, {
   componentIdx: 0,
   useDirectParams: true,
   getMemoryFn: () => memory0,
@@ -27509,13 +34618,13 @@ const trampoline59 = taskReturn.bind(null, {
   })
   ],
   stringEncoding: 'utf8',
-  resultTypeIdx: 49,
+  resultTypeIdx: 37,
 });
-let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 60,
+let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 72,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline60.manuallyAsync,
+  isManualAsync: _trampoline72.manuallyAsync,
   paramLiftFns: [_liftFlatU64],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatU8,
@@ -27532,9 +34641,19 @@ let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline60,
+  importFn: _trampoline72,
 });
-const trampoline61 = futureRead.bind(null, {
+
+const trampoline73 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+
+
+const trampoline74Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+const trampoline74 = _conditionalSuspending2I32ToI32(
+_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline74Wait(waitableSetRep, resultPtr, true), true),
+_suspendingImport(0, trampoline74Wait),
+);
+
+const trampoline75 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -27593,11 +34712,11 @@ const trampoline61 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 62,
+let trampoline76 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 76,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline62.manuallyAsync,
+  isManualAsync: _trampoline76.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
@@ -27679,23 +34798,349 @@ let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline62,
+  importFn: _trampoline76,
 });
-
-const trampoline63 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-
-
-const trampoline64Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-const trampoline64 = _conditionalSuspending2I32ToI32(
-_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline64Wait(waitableSetRep, resultPtr, true), true),
-_suspendingImport(0, trampoline64Wait),
-);
-
-let trampoline65 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 65,
+let trampoline77 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 77,
+  componentIdx: 0,
+  isAsync: true,
+  isManualAsync: _trampoline77.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 1,
+    classNameFn: () => Request,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable1[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable1.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Request.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable1.delete(rep);
+      }
+      rscTableRemove(handleTable1, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', _lowerFlatOwn({
+      componentIdx: 0,
+      tableIdx: 2,
+      lowerFn: 
+      function lowerImportedOwnedHost_Response(obj) {
+        if (!(obj instanceof Response)) {
+          throw new TypeError('Resource error: Not a valid \"Response\" resource.');
+        }
+        let handle = obj[symbolRscHandle];
+        if (!handle) {
+          const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
+          captureTable2.set(rep, obj);
+          handle = rscTableCreateOwn(handleTable2, rep);
+        }
+        return handle;
+      }
+      ,
+    }), 40, 8, 8 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['infoCode', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU16, 2, 2, 1],
+        ],
+        variantSize32: 4,
+        variantAlign32: 2,
+        variantPayloadOffset32: 2,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU8, 1, 1, 1],
+        ],
+        variantSize32: 2,
+        variantAlign32: 1,
+        variantPayloadOffset32: 1,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 2, 1 ],['alertMessage', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU64, 8, 8, 1],
+        ],
+        variantSize32: 16,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-request-header-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+        ],
+        variantSize32: 24,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 6,
+        payloadMaybeNull: false,
+      })
+      , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU64, 8, 8, 1],
+        ],
+        variantSize32: 16,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 32,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 7,
+    } ), 40, 8, 8 ],
+    ],
+    variantSize32: 40,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 8,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: true,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline77,
+}), true, false, false);
+let trampoline78 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 78,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline65.manuallyAsync,
+  isManualAsync: _trampoline78.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatU64, 8, 8],[_lowerFlatU64, 8, 8],], size32: 16, align32: 8 })],
   hasResultPointer: true,
@@ -27707,9 +35152,9 @@ let trampoline65 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline65,
+  importFn: _trampoline78,
 });
-const trampoline66 = futureRead.bind(null, {
+const trampoline79 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -27778,7 +35223,7 @@ const trampoline66 = futureRead.bind(null, {
       variantFlatCount: 5,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(5))',
+    payloadTypeName: 'Result(TypeResultIndex(7))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -27790,11 +35235,11 @@ const trampoline66 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 67,
+let trampoline80 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 80,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline67.manuallyAsync,
+  isManualAsync: _trampoline80.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatU64],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
@@ -27878,7 +35323,7 @@ let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -27898,13 +35343,13 @@ let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline67,
+  importFn: _trampoline80,
 });
-let trampoline68 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 68,
+let trampoline81 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 81,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline68.manuallyAsync,
+  isManualAsync: _trampoline81.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -27945,13 +35390,13 @@ let trampoline68 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline68,
+  importFn: _trampoline81,
 }), false, false, false));
-let trampoline69 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 69,
+let trampoline82 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 82,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline69.manuallyAsync,
+  isManualAsync: _trampoline82.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28046,13 +35491,13 @@ let trampoline69 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline69,
+  importFn: _trampoline82,
 }), false, false, false));
-let trampoline70 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 70,
+let trampoline83 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 83,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline70.manuallyAsync,
+  isManualAsync: _trampoline83.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28093,13 +35538,13 @@ let trampoline70 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline70,
+  importFn: _trampoline83,
 }), false, false, false));
-let trampoline71 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 71,
+let trampoline84 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 84,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline71.manuallyAsync,
+  isManualAsync: _trampoline84.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStringAny, 8, 4],[_lowerFlatStringAny, 8, 4],], size32: 16, align32: 4 }),
@@ -28116,13 +35561,13 @@ let trampoline71 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline71,
+  importFn: _trampoline84,
 });
-let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 72,
+let trampoline85 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 85,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline72.manuallyAsync,
+  isManualAsync: _trampoline85.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28163,13 +35608,13 @@ let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline72,
+  importFn: _trampoline85,
 });
-let trampoline73 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 73,
+let trampoline86 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 86,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline73.manuallyAsync,
+  isManualAsync: _trampoline86.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28210,13 +35655,13 @@ let trampoline73 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline73,
+  importFn: _trampoline86,
 });
-let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 74,
+let trampoline87 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 87,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline74.manuallyAsync,
+  isManualAsync: _trampoline87.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28257,13 +35702,13 @@ let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline74,
+  importFn: _trampoline87,
 });
-let trampoline75 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 75,
+let trampoline88 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 88,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline75.manuallyAsync,
+  isManualAsync: _trampoline88.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatRecord({ fieldMetas: [['seconds', _lowerFlatS64, 8, 8 ],['nanoseconds', _lowerFlatU32, 4, 4 ],], size32: 16, align32: 8 })],
   hasResultPointer: true,
@@ -28275,13 +35720,13 @@ let trampoline75 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline75,
+  importFn: _trampoline88,
 });
-let trampoline76 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 76,
+let trampoline89 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 89,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline76.manuallyAsync,
+  isManualAsync: _trampoline89.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
@@ -28315,7 +35760,7 @@ let trampoline76 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline76,
+  importFn: _trampoline89,
 });
 
 const $init = (() => {
@@ -28349,19 +35794,19 @@ const $init = (() => {
       ({ exports: exports0 } = yield instantiateCore(yield module1));
       ({ exports: exports1 } = yield instantiateCore(yield module0, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
         $root: {
-          "[subtask-cancel]": trampoline32,
-          "[subtask-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline33), true), { _jcoMaySuspend: false }),
-          "[waitable-join]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline24), true), { _jcoMaySuspend: false }),
-          "[waitable-set-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline25), true), { _jcoMaySuspend: false }),
-          "[waitable-set-new]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline23), true), { _jcoMaySuspend: false }),
-          "[waitable-set-poll]": exports0["23"],
-          "[waitable-set-wait]": exports0["24"],
+          "[subtask-cancel]": trampoline4,
+          "[subtask-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline31), true), { _jcoMaySuspend: false }),
+          "[waitable-join]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline28), true), { _jcoMaySuspend: false }),
+          "[waitable-set-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline29), true), { _jcoMaySuspend: false }),
+          "[waitable-set-new]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline27), true), { _jcoMaySuspend: false }),
+          "[waitable-set-poll]": exports0["28"],
+          "[waitable-set-wait]": exports0["29"],
         },
         "[export]$root": {
-          "[task-cancel]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline26), true), { _jcoMaySuspend: false }),
+          "[task-cancel]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline30), true), { _jcoMaySuspend: false }),
         },
         "[export]wasi:http/handler@0.3.0": {
-          "[task-return]handle": exports0["17"],
+          "[task-return]handle": exports0["26"],
         },
         env: {
           __wasm_get_stack_pointer: contextGet.bind(null, { componentIdx: 0, slot: 0 }),
@@ -28370,128 +35815,143 @@ const $init = (() => {
           __wasm_set_tls_base: Object.assign(exports0["$set-tls-base"], { _jcoMaySuspend: false }),
         },
         "wasi:cli/environment@0.3.0": {
-          "get-environment": exports0["33"],
+          "get-environment": exports0["43"],
         },
         "wasi:cli/exit@0.3.0": {
-          exit: Object.assign(_guardTrap(0, trampoline34, false), { _jcoMaySuspend: false }),
-          "exit-with-code": Object.assign(_guardTrap(0, trampoline35, false), { _jcoMaySuspend: false }),
+          exit: Object.assign(_guardTrap(0, trampoline37, false), { _jcoMaySuspend: false }),
+          "exit-with-code": Object.assign(_guardTrap(0, trampoline38, false), { _jcoMaySuspend: false }),
         },
         "wasi:cli/stderr@0.3.0": {
-          "write-via-stream": Object.assign(_guardTrap(0, trampoline37, false), { _jcoMaySuspend: false }),
+          "write-via-stream": Object.assign(_guardTrap(0, trampoline40, false), { _jcoMaySuspend: false }),
         },
         "wasi:cli/stdin@0.3.0": {
-          "[async-lower][future-read-1]read-via-stream": exports0["21"],
-          "[async-lower][stream-read-0]read-via-stream": exports0["20"],
-          "[async-lower][stream-write-0]read-via-stream": exports0["19"],
-          "[future-drop-readable-1]read-via-stream": Object.assign(_guardTrap(0, trampoline27, true), { _jcoMaySuspend: false }),
-          "[stream-cancel-read-0]read-via-stream": trampoline11,
-          "[stream-cancel-write-0]read-via-stream": trampoline10,
-          "[stream-drop-readable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
-          "read-via-stream": exports0["22"],
+          "[async-lower][future-read-1]read-via-stream": exports0["32"],
+          "[async-lower][stream-read-0]read-via-stream": exports0["31"],
+          "[async-lower][stream-write-0]read-via-stream": exports0["30"],
+          "[future-drop-readable-1]read-via-stream": Object.assign(_guardTrap(0, trampoline32, true), { _jcoMaySuspend: false }),
+          "[stream-cancel-read-0]read-via-stream": trampoline15,
+          "[stream-cancel-write-0]read-via-stream": trampoline14,
+          "[stream-drop-readable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline17), true), { _jcoMaySuspend: false }),
+          "[stream-drop-writable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline16), true), { _jcoMaySuspend: false }),
+          "[stream-new-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
+          "read-via-stream": exports0["33"],
         },
         "wasi:cli/stdout@0.3.0": {
-          "[async-lower][future-read-1]write-via-stream": exports0["26"],
-          "[future-drop-readable-1]write-via-stream": Object.assign(_guardTrap(0, trampoline27, true), { _jcoMaySuspend: false }),
-          "write-via-stream": Object.assign(_guardTrap(0, trampoline36, false), { _jcoMaySuspend: false }),
+          "[async-lower][future-read-1]write-via-stream": exports0["36"],
+          "[future-drop-readable-1]write-via-stream": Object.assign(_guardTrap(0, trampoline32, true), { _jcoMaySuspend: false }),
+          "write-via-stream": Object.assign(_guardTrap(0, trampoline39, false), { _jcoMaySuspend: false }),
         },
         "wasi:cli/terminal-input@0.3.0": {
-          "[resource-drop]terminal-input": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline28), true), { _jcoMaySuspend: false }),
+          "[resource-drop]terminal-input": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline33), true), { _jcoMaySuspend: false }),
         },
         "wasi:cli/terminal-output@0.3.0": {
-          "[resource-drop]terminal-output": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline29), true), { _jcoMaySuspend: false }),
+          "[resource-drop]terminal-output": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline34), true), { _jcoMaySuspend: false }),
         },
         "wasi:cli/terminal-stderr@0.3.0": {
-          "get-terminal-stderr": exports0["36"],
+          "get-terminal-stderr": exports0["46"],
         },
         "wasi:cli/terminal-stdin@0.3.0": {
-          "get-terminal-stdin": exports0["34"],
+          "get-terminal-stdin": exports0["44"],
         },
         "wasi:cli/terminal-stdout@0.3.0": {
-          "get-terminal-stdout": exports0["35"],
+          "get-terminal-stdout": exports0["45"],
         },
         "wasi:clocks/monotonic-clock@0.3.0": {
-          "[async-lower]wait-for": trampoline40,
-          "[async-lower]wait-until": trampoline39,
-          now: Object.assign(_guardTrap(0, trampoline38, false), { _jcoMaySuspend: false }),
+          "[async-lower]wait-for": trampoline43,
+          "[async-lower]wait-until": trampoline42,
+          now: Object.assign(_guardTrap(0, trampoline41, false), { _jcoMaySuspend: false }),
         },
         "wasi:clocks/system-clock@0.3.0": {
-          now: exports0["37"],
+          now: exports0["47"],
         },
         "wasi:filesystem/preopens@0.3.0": {
-          "get-directories": exports0["38"],
+          "get-directories": exports0["48"],
         },
         "wasi:filesystem/types@0.3.0": {
-          "[async-lower][future-read-1][method]descriptor.read-via-stream": exports0["28"],
-          "[async-lower][stream-write-0][method]descriptor.read-via-stream": exports0["27"],
-          "[future-drop-readable-1][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, trampoline31, true), { _jcoMaySuspend: false }),
-          "[method]descriptor.append-via-stream": Object.assign(_guardTrap(0, trampoline42, false), { _jcoMaySuspend: false }),
-          "[method]descriptor.get-flags": exports0["30"],
-          "[method]descriptor.metadata-hash": exports0["32"],
-          "[method]descriptor.read-via-stream": exports0["29"],
-          "[method]descriptor.stat": exports0["31"],
-          "[method]descriptor.write-via-stream": Object.assign(_guardTrap(0, trampoline41, false), { _jcoMaySuspend: false }),
-          "[resource-drop]descriptor": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline30), true), { _jcoMaySuspend: false }),
-          "[stream-cancel-read-0][method]descriptor.read-via-stream": trampoline11,
-          "[stream-cancel-write-0][method]descriptor.read-via-stream": trampoline10,
-          "[stream-drop-readable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
+          "[async-lower][future-read-1][method]descriptor.read-via-stream": exports0["38"],
+          "[async-lower][stream-write-0][method]descriptor.read-via-stream": exports0["37"],
+          "[future-drop-readable-1][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, trampoline36, true), { _jcoMaySuspend: false }),
+          "[method]descriptor.append-via-stream": Object.assign(_guardTrap(0, trampoline45, false), { _jcoMaySuspend: false }),
+          "[method]descriptor.get-flags": exports0["40"],
+          "[method]descriptor.metadata-hash": exports0["42"],
+          "[method]descriptor.read-via-stream": exports0["39"],
+          "[method]descriptor.stat": exports0["41"],
+          "[method]descriptor.write-via-stream": Object.assign(_guardTrap(0, trampoline44, false), { _jcoMaySuspend: false }),
+          "[resource-drop]descriptor": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline35), true), { _jcoMaySuspend: false }),
+          "[stream-cancel-read-0][method]descriptor.read-via-stream": trampoline15,
+          "[stream-cancel-write-0][method]descriptor.read-via-stream": trampoline14,
+          "[stream-drop-readable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline17), true), { _jcoMaySuspend: false }),
+          "[stream-drop-writable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline16), true), { _jcoMaySuspend: false }),
+          "[stream-new-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
+        },
+        "wasi:http/client@0.3.0": {
+          "[async-lower]send": exports0["34"],
         },
         "wasi:http/types@0.3.0": {
-          "[async-lower][future-read-1][static]request.new": exports0["12"],
-          "[async-lower][future-read-2][static]request.new": exports0["14"],
-          "[async-lower][future-write-1][static]request.new": exports0["11"],
-          "[async-lower][future-write-2][static]request.new": exports0["13"],
-          "[async-lower][stream-read-0][static]request.new": exports0["16"],
-          "[async-lower][stream-write-0][static]request.new": exports0["15"],
-          "[future-cancel-read-1][static]request.new": trampoline15,
-          "[future-cancel-read-2][static]request.new": trampoline19,
-          "[future-cancel-write-1][static]request.new": trampoline14,
-          "[future-cancel-write-2][static]request.new": trampoline18,
-          "[future-drop-readable-1][static]request.new": Object.assign(_guardTrap(0, trampoline17, true), { _jcoMaySuspend: false }),
-          "[future-drop-readable-2][static]request.new": Object.assign(_guardTrap(0, trampoline21, true), { _jcoMaySuspend: false }),
-          "[future-drop-writable-1][static]request.new": Object.assign(_guardTrap(0, trampoline16, true), { _jcoMaySuspend: false }),
-          "[future-drop-writable-2][static]request.new": Object.assign(_guardTrap(0, trampoline20, true), { _jcoMaySuspend: false }),
-          "[future-new-1][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
-          "[future-new-2][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline22), true), { _jcoMaySuspend: false }),
-          "[method]fields.copy-all": exports0["7"],
-          "[method]fields.get": exports0["6"],
-          "[method]request-options.clone": Object.assign(_guardTrap(0, trampoline8, false), { _jcoMaySuspend: false }),
-          "[method]request.get-authority": exports0["0"],
-          "[method]request.get-headers": Object.assign(_guardTrap(0, trampoline7, false), { _jcoMaySuspend: false }),
-          "[method]request.get-method": exports0["8"],
-          "[method]request.get-options": exports0["2"],
-          "[method]request.get-path-with-query": exports0["9"],
-          "[method]request.get-scheme": exports0["10"],
-          "[method]response.set-status-code": Object.assign(_guardTrap(0, trampoline9, false), { _jcoMaySuspend: false }),
+          "[async-lower][future-read-1][static]request.new": exports0["21"],
+          "[async-lower][future-read-2][static]request.new": exports0["23"],
+          "[async-lower][future-write-1][static]request.new": exports0["20"],
+          "[async-lower][future-write-2][static]request.new": exports0["22"],
+          "[async-lower][stream-read-0][static]request.new": exports0["25"],
+          "[async-lower][stream-write-0][static]request.new": exports0["24"],
+          "[constructor]request-options": Object.assign(_guardTrap(0, trampoline9, false), { _jcoMaySuspend: false }),
+          "[future-cancel-read-1][static]request.new": trampoline19,
+          "[future-cancel-read-2][static]request.new": trampoline23,
+          "[future-cancel-write-1][static]request.new": trampoline18,
+          "[future-cancel-write-2][static]request.new": trampoline22,
+          "[future-drop-readable-1][static]request.new": Object.assign(_guardTrap(0, trampoline21, true), { _jcoMaySuspend: false }),
+          "[future-drop-readable-2][static]request.new": Object.assign(_guardTrap(0, trampoline25, true), { _jcoMaySuspend: false }),
+          "[future-drop-writable-1][static]request.new": Object.assign(_guardTrap(0, trampoline20, true), { _jcoMaySuspend: false }),
+          "[future-drop-writable-2][static]request.new": Object.assign(_guardTrap(0, trampoline24, true), { _jcoMaySuspend: false }),
+          "[future-new-1][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline7), true), { _jcoMaySuspend: false }),
+          "[future-new-2][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline26), true), { _jcoMaySuspend: false }),
+          "[method]fields.copy-all": exports0["13"],
+          "[method]fields.get": exports0["12"],
+          "[method]request-options.clone": Object.assign(_guardTrap(0, trampoline10, false), { _jcoMaySuspend: false }),
+          "[method]request-options.set-between-bytes-timeout": exports0["8"],
+          "[method]request-options.set-connect-timeout": exports0["6"],
+          "[method]request-options.set-first-byte-timeout": exports0["7"],
+          "[method]request.get-authority": exports0["1"],
+          "[method]request.get-headers": Object.assign(_guardTrap(0, trampoline8, false), { _jcoMaySuspend: false }),
+          "[method]request.get-method": exports0["15"],
+          "[method]request.get-options": exports0["4"],
+          "[method]request.get-path-with-query": exports0["17"],
+          "[method]request.get-scheme": exports0["19"],
+          "[method]request.set-authority": exports0["3"],
+          "[method]request.set-method": exports0["16"],
+          "[method]request.set-path-with-query": exports0["18"],
+          "[method]request.set-scheme": exports0["0"],
+          "[method]response.get-headers": Object.assign(_guardTrap(0, trampoline13, false), { _jcoMaySuspend: false }),
+          "[method]response.get-status-code": Object.assign(_guardTrap(0, trampoline11, false), { _jcoMaySuspend: false }),
+          "[method]response.set-status-code": Object.assign(_guardTrap(0, trampoline12, false), { _jcoMaySuspend: false }),
           "[resource-drop]fields": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline0), true), { _jcoMaySuspend: false }),
           "[resource-drop]request": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline1), true), { _jcoMaySuspend: false }),
-          "[resource-drop]request-options": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline4), true), { _jcoMaySuspend: false }),
+          "[resource-drop]request-options": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
           "[resource-drop]response": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline2), true), { _jcoMaySuspend: false }),
-          "[static]fields.from-list": exports0["5"],
-          "[static]request.consume-body": exports0["3"],
-          "[static]response.new": exports0["4"],
-          "[stream-cancel-read-0][static]request.new": trampoline11,
-          "[stream-cancel-write-0][static]request.new": trampoline10,
-          "[stream-drop-readable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
+          "[static]fields.from-list": exports0["11"],
+          "[static]request.consume-body": exports0["5"],
+          "[static]request.new": exports0["14"],
+          "[static]response.consume-body": exports0["10"],
+          "[static]response.new": exports0["9"],
+          "[stream-cancel-read-0][static]request.new": trampoline15,
+          "[stream-cancel-write-0][static]request.new": trampoline14,
+          "[stream-drop-readable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline17), true), { _jcoMaySuspend: false }),
+          "[stream-drop-writable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline16), true), { _jcoMaySuspend: false }),
+          "[stream-new-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
         },
         "wasi:random/insecure-seed@0.3.0": {
-          "get-insecure-seed": exports0["25"],
+          "get-insecure-seed": exports0["35"],
         },
         "wasi:random/random@0.3.0": {
-          "get-random-bytes": exports0["18"],
+          "get-random-bytes": exports0["27"],
           "get-random-u64": Object.assign(_guardTrap(0, trampoline3, false), { _jcoMaySuspend: false }),
         },
       })));
       memory0 = exports1.memory;
-      realloc0 = (oldPtr, oldSize, align, newSize) => exports0["1"](oldPtr, oldSize, align, newSize) >>> 0;
+      realloc0 = (oldPtr, oldSize, align, newSize) => exports0["2"](oldPtr, oldSize, align, newSize) >>> 0;
       
       try {
-        const realloc0Promising = WebAssembly.promising(exports0["1"]);
+        const realloc0Promising = WebAssembly.promising(exports0["2"]);
         realloc0Async = async (oldPtr, oldSize, align, newSize) => (await realloc0Promising(oldPtr, oldSize, align, newSize)) >>> 0;
       } catch(err) {
         realloc0Async = realloc0;
@@ -28499,45 +35959,55 @@ const $init = (() => {
       
       ({ exports: exports2 } = yield instantiateCore(yield module2, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
         actual: {
-          "0": Object.assign(_guardTrap(0, trampoline43, false), { _jcoMaySuspend: false }),
-          "1": Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
-          "10": Object.assign(_guardTrap(0, trampoline52, false), { _jcoMaySuspend: false }),
-          "11": Object.assign(_guardTrap(0, trampoline53, true), { _jcoMaySuspend: false }),
-          "12": Object.assign(_guardTrap(0, trampoline54, true), { _jcoMaySuspend: false }),
-          "13": Object.assign(_guardTrap(0, trampoline55, true), { _jcoMaySuspend: false }),
-          "14": Object.assign(_guardTrap(0, trampoline56, true), { _jcoMaySuspend: false }),
-          "15": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "16": Object.assign(_guardTrap(0, trampoline58, true), { _jcoMaySuspend: false }),
-          "17": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline59), true), { _jcoMaySuspend: false }),
-          "18": Object.assign(_guardTrap(0, trampoline60, false), { _jcoMaySuspend: false }),
-          "19": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "2": Object.assign(_guardTrap(0, trampoline44, false), { _jcoMaySuspend: false }),
-          "20": Object.assign(_guardTrap(0, trampoline58, true), { _jcoMaySuspend: false }),
-          "21": Object.assign(_guardTrap(0, trampoline61, true), { _jcoMaySuspend: false }),
-          "22": Object.assign(_guardTrap(0, trampoline62, false), { _jcoMaySuspend: false }),
-          "23": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline63), true), { _jcoMaySuspend: false }),
-          "24": trampoline64,
-          "25": Object.assign(_guardTrap(0, trampoline65, false), { _jcoMaySuspend: false }),
-          "26": Object.assign(_guardTrap(0, trampoline61, true), { _jcoMaySuspend: false }),
-          "27": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "28": Object.assign(_guardTrap(0, trampoline66, true), { _jcoMaySuspend: false }),
-          "29": Object.assign(_guardTrap(0, trampoline67, false), { _jcoMaySuspend: false }),
-          "3": Object.assign(_guardTrap(0, trampoline45, false), { _jcoMaySuspend: false }),
-          "30": trampoline68,
-          "31": trampoline69,
-          "32": trampoline70,
-          "33": Object.assign(_guardTrap(0, trampoline71, false), { _jcoMaySuspend: false }),
-          "34": Object.assign(_guardTrap(0, trampoline72, false), { _jcoMaySuspend: false }),
-          "35": Object.assign(_guardTrap(0, trampoline73, false), { _jcoMaySuspend: false }),
-          "36": Object.assign(_guardTrap(0, trampoline74, false), { _jcoMaySuspend: false }),
-          "37": Object.assign(_guardTrap(0, trampoline75, false), { _jcoMaySuspend: false }),
-          "38": Object.assign(_guardTrap(0, trampoline76, false), { _jcoMaySuspend: false }),
-          "4": Object.assign(_guardTrap(0, trampoline46, false), { _jcoMaySuspend: false }),
-          "5": Object.assign(_guardTrap(0, trampoline47, false), { _jcoMaySuspend: false }),
-          "6": Object.assign(_guardTrap(0, trampoline48, false), { _jcoMaySuspend: false }),
-          "7": Object.assign(_guardTrap(0, trampoline49, false), { _jcoMaySuspend: false }),
-          "8": Object.assign(_guardTrap(0, trampoline50, false), { _jcoMaySuspend: false }),
-          "9": Object.assign(_guardTrap(0, trampoline51, false), { _jcoMaySuspend: false }),
+          "0": Object.assign(_guardTrap(0, trampoline46, false), { _jcoMaySuspend: false }),
+          "1": Object.assign(_guardTrap(0, trampoline47, false), { _jcoMaySuspend: false }),
+          "10": Object.assign(_guardTrap(0, trampoline55, false), { _jcoMaySuspend: false }),
+          "11": Object.assign(_guardTrap(0, trampoline56, false), { _jcoMaySuspend: false }),
+          "12": Object.assign(_guardTrap(0, trampoline57, false), { _jcoMaySuspend: false }),
+          "13": Object.assign(_guardTrap(0, trampoline58, false), { _jcoMaySuspend: false }),
+          "14": Object.assign(_guardTrap(0, trampoline59, false), { _jcoMaySuspend: false }),
+          "15": Object.assign(_guardTrap(0, trampoline60, false), { _jcoMaySuspend: false }),
+          "16": Object.assign(_guardTrap(0, trampoline61, false), { _jcoMaySuspend: false }),
+          "17": Object.assign(_guardTrap(0, trampoline62, false), { _jcoMaySuspend: false }),
+          "18": Object.assign(_guardTrap(0, trampoline63, false), { _jcoMaySuspend: false }),
+          "19": Object.assign(_guardTrap(0, trampoline64, false), { _jcoMaySuspend: false }),
+          "2": Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
+          "20": Object.assign(_guardTrap(0, trampoline65, true), { _jcoMaySuspend: false }),
+          "21": Object.assign(_guardTrap(0, trampoline66, true), { _jcoMaySuspend: false }),
+          "22": Object.assign(_guardTrap(0, trampoline67, true), { _jcoMaySuspend: false }),
+          "23": Object.assign(_guardTrap(0, trampoline68, true), { _jcoMaySuspend: false }),
+          "24": Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
+          "25": Object.assign(_guardTrap(0, trampoline70, true), { _jcoMaySuspend: false }),
+          "26": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline71), true), { _jcoMaySuspend: false }),
+          "27": Object.assign(_guardTrap(0, trampoline72, false), { _jcoMaySuspend: false }),
+          "28": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline73), true), { _jcoMaySuspend: false }),
+          "29": trampoline74,
+          "3": Object.assign(_guardTrap(0, trampoline48, false), { _jcoMaySuspend: false }),
+          "30": Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
+          "31": Object.assign(_guardTrap(0, trampoline70, true), { _jcoMaySuspend: false }),
+          "32": Object.assign(_guardTrap(0, trampoline75, true), { _jcoMaySuspend: false }),
+          "33": Object.assign(_guardTrap(0, trampoline76, false), { _jcoMaySuspend: false }),
+          "34": trampoline77,
+          "35": Object.assign(_guardTrap(0, trampoline78, false), { _jcoMaySuspend: false }),
+          "36": Object.assign(_guardTrap(0, trampoline75, true), { _jcoMaySuspend: false }),
+          "37": Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
+          "38": Object.assign(_guardTrap(0, trampoline79, true), { _jcoMaySuspend: false }),
+          "39": Object.assign(_guardTrap(0, trampoline80, false), { _jcoMaySuspend: false }),
+          "4": Object.assign(_guardTrap(0, trampoline49, false), { _jcoMaySuspend: false }),
+          "40": trampoline81,
+          "41": trampoline82,
+          "42": trampoline83,
+          "43": Object.assign(_guardTrap(0, trampoline84, false), { _jcoMaySuspend: false }),
+          "44": Object.assign(_guardTrap(0, trampoline85, false), { _jcoMaySuspend: false }),
+          "45": Object.assign(_guardTrap(0, trampoline86, false), { _jcoMaySuspend: false }),
+          "46": Object.assign(_guardTrap(0, trampoline87, false), { _jcoMaySuspend: false }),
+          "47": Object.assign(_guardTrap(0, trampoline88, false), { _jcoMaySuspend: false }),
+          "48": Object.assign(_guardTrap(0, trampoline89, false), { _jcoMaySuspend: false }),
+          "5": Object.assign(_guardTrap(0, trampoline50, false), { _jcoMaySuspend: false }),
+          "6": Object.assign(_guardTrap(0, trampoline51, false), { _jcoMaySuspend: false }),
+          "7": Object.assign(_guardTrap(0, trampoline52, false), { _jcoMaySuspend: false }),
+          "8": Object.assign(_guardTrap(0, trampoline53, false), { _jcoMaySuspend: false }),
+          "9": Object.assign(_guardTrap(0, trampoline54, false), { _jcoMaySuspend: false }),
         },
         main: {
           "[async-lift]wasi:http/handler@0.3.0#handle": exports1["[async-lift]wasi:http/handler@0.3.0#handle"],

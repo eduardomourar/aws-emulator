@@ -10867,7 +10867,7 @@ FUTURE_TABLES[2] = { componentIdx: 0, table: new RepTable() };
 FUTURE_TABLES[3] = { componentIdx: 0, table: new RepTable() };
 let exports0;
 
-const _trampoline5 = function() {
+const _trampoline3 = function() {
   _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-u64"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -10948,18 +10948,18 @@ const _trampoline5 = function() {
   task.exit();
   return toUint64(ret);
 }
-_trampoline5.fnName = 'wasi:random/random@0.3.0#getRandomU64';
+_trampoline3.fnName = 'wasi:random/random@0.3.0#getRandomU64';
 
-const handleTable2 = [T_FLAG, 0];
-handleTable2._createdReps = new Set();
-handleTable2._componentIdx = 0;
+const handleTable1 = [T_FLAG, 0];
+handleTable1._createdReps = new Set();
+handleTable1._componentIdx = 0;
 
 
-const captureTable2= new Map();
-let captureCnt2= 0;
+const captureTable1= new Map();
+let captureCnt1= 0;
 
-STORE_TRAP.resourceTables.push({ handles: handleTable2, captures: captureTable2 });
-HANDLE_TABLES[2] = handleTable2;
+STORE_TRAP.resourceTables.push({ handles: handleTable1, captures: captureTable1 });
+HANDLE_TABLES[1] = handleTable1;
 
 const handleTable0 = [T_FLAG, 0];
 handleTable0._createdReps = new Set();
@@ -10975,8 +10975,8 @@ HANDLE_TABLES[0] = handleTable0;
 const _trampoline8 = function(arg0) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -11313,22 +11313,22 @@ const _trampoline10 = function(arg0) {
 }
 _trampoline10.fnName = 'wasi:http/types@0.3.0#clone';
 
-const handleTable1 = [T_FLAG, 0];
-handleTable1._createdReps = new Set();
-handleTable1._componentIdx = 0;
+const handleTable2 = [T_FLAG, 0];
+handleTable2._createdReps = new Set();
+handleTable2._componentIdx = 0;
 
 
-const captureTable1= new Map();
-let captureCnt1= 0;
+const captureTable2= new Map();
+let captureCnt2= 0;
 
-STORE_TRAP.resourceTables.push({ handles: handleTable1, captures: captureTable1 });
-HANDLE_TABLES[1] = handleTable1;
+STORE_TRAP.resourceTables.push({ handles: handleTable2, captures: captureTable2 });
+HANDLE_TABLES[2] = handleTable2;
 
 const _trampoline11 = function(arg0) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable1.get(rep2);
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Response.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -11431,8 +11431,8 @@ _trampoline11.fnName = 'wasi:http/types@0.3.0#getStatusCode';
 const _trampoline12 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable1.get(rep2);
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Response.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -11547,8 +11547,8 @@ _trampoline12.fnName = 'wasi:http/types@0.3.0#setStatusCode';
 const _trampoline13 = function(arg0) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable1.get(rep2);
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Response.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13106,8 +13106,8 @@ let realloc0Async;
 const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13269,8 +13269,8 @@ _trampoline46.fnName = 'wasi:http/types@0.3.0#setScheme';
 const _trampoline47 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13410,8 +13410,8 @@ _trampoline47.fnName = 'wasi:http/types@0.3.0#getAuthority';
 const _trampoline48 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13548,8 +13548,8 @@ _trampoline48.fnName = 'wasi:http/types@0.3.0#setAuthority';
 const _trampoline49 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13672,8 +13672,8 @@ _trampoline49.fnName = 'wasi:http/types@0.3.0#getOptions';
 const _trampoline50 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -13681,9 +13681,9 @@ const _trampoline50 = function(arg0, arg1, arg2) {
   }
   
   else {
-    captureTable2.delete(rep2);
+    captureTable1.delete(rep2);
   }
-  rscTableRemove(handleTable2, handle1);
+  rscTableRemove(handleTable1, handle1);
   
   const futureResult3 = futureNewFromLift({
     componentIdx: 0,
@@ -16473,9 +16473,9 @@ const _trampoline54 = function(arg0, arg1, arg2, arg3, arg4) {
   
   var handle7 = tuple6_0[symbolRscHandle];
   if (!handle7) {
-    const rep = (tuple6_0[symbolRscRep] ?? ++captureCnt1) >>> 0;
-    captureTable1.set(rep, tuple6_0);
-    handle7 = rscTableCreateOwn(handleTable1, rep);
+    const rep = (tuple6_0[symbolRscRep] ?? ++captureCnt2) >>> 0;
+    captureTable2.set(rep, tuple6_0);
+    handle7 = rscTableCreateOwn(handleTable2, rep);
   }
   
   dataView(memory0).setInt32(((arg4 >>> 0)) + 0, handle7, true);
@@ -17171,8 +17171,8 @@ _trampoline54.fnName = 'wasi:http/types@0.3.0#Response.new';
 const _trampoline55 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable1.get(rep2);
+  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable2.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Response.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -17180,9 +17180,9 @@ const _trampoline55 = function(arg0, arg1, arg2) {
   }
   
   else {
-    captureTable1.delete(rep2);
+    captureTable2.delete(rep2);
   }
-  rscTableRemove(handleTable1, handle1);
+  rscTableRemove(handleTable2, handle1);
   
   const futureResult3 = futureNewFromLift({
     componentIdx: 0,
@@ -20075,9 +20075,9 @@ const _trampoline59 = function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   
   var handle11 = tuple10_0[symbolRscHandle];
   if (!handle11) {
-    const rep = (tuple10_0[symbolRscRep] ?? ++captureCnt2) >>> 0;
-    captureTable2.set(rep, tuple10_0);
-    handle11 = rscTableCreateOwn(handleTable2, rep);
+    const rep = (tuple10_0[symbolRscRep] ?? ++captureCnt1) >>> 0;
+    captureTable1.set(rep, tuple10_0);
+    handle11 = rscTableCreateOwn(handleTable1, rep);
   }
   
   dataView(memory0).setInt32(((arg6 >>> 0)) + 0, handle11, true);
@@ -20773,8 +20773,8 @@ _trampoline59.fnName = 'wasi:http/types@0.3.0#Request.new';
 const _trampoline60 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -20954,8 +20954,8 @@ _trampoline60.fnName = 'wasi:http/types@0.3.0#getMethod';
 const _trampoline61 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -21145,8 +21145,8 @@ _trampoline61.fnName = 'wasi:http/types@0.3.0#setMethod';
 const _trampoline62 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -21286,8 +21286,8 @@ _trampoline62.fnName = 'wasi:http/types@0.3.0#getPathWithQuery';
 const _trampoline63 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -21424,8 +21424,8 @@ _trampoline63.fnName = 'wasi:http/types@0.3.0#setPathWithQuery';
 const _trampoline64 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -21581,7 +21581,7 @@ const _trampoline64 = function(arg0, arg1) {
 }
 _trampoline64.fnName = 'wasi:http/types@0.3.0#getScheme';
 
-const _trampoline74 = function(arg0, arg1) {
+const _trampoline72 = function(arg0, arg1) {
   _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
@@ -21716,7 +21716,7 @@ const _trampoline74 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline74.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
+_trampoline72.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
 
 const _trampoline76 = function(arg0) {
   _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
@@ -21978,8 +21978,8 @@ _trampoline76.fnName = 'wasi:cli/stdin@0.3.0#readViaStream';
 const _trampoline77 = _maybeSyncGenerator(function*(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable2.get(rep2);
+  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
@@ -21987,9 +21987,9 @@ const _trampoline77 = _maybeSyncGenerator(function*(arg0, arg1) {
   }
   
   else {
-    captureTable2.delete(rep2);
+    captureTable1.delete(rep2);
   }
-  rscTableRemove(handleTable2, handle1);
+  rscTableRemove(handleTable1, handle1);
   _debugLog('[iface="wasi:http/client@0.3.0", function="send"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
@@ -22079,9 +22079,9 @@ const _trampoline77 = _maybeSyncGenerator(function*(arg0, arg1) {
       
       var handle4 = e[symbolRscHandle];
       if (!handle4) {
-        const rep = (e[symbolRscRep] ?? ++captureCnt1) >>> 0;
-        captureTable1.set(rep, e);
-        handle4 = rscTableCreateOwn(handleTable1, rep);
+        const rep = (e[symbolRscRep] ?? ++captureCnt2) >>> 0;
+        captureTable2.set(rep, e);
+        handle4 = rscTableCreateOwn(handleTable2, rep);
       }
       
       dataView(memory0).setInt32(((arg1 >>> 0)) + 8, handle4, true);
@@ -26226,14 +26226,14 @@ const handleTable7 = [T_FLAG, 0];
 handleTable7._createdReps = new Set();
 handleTable7._componentIdx = 1;
 
-STORE_TRAP.resourceTables.push({ handles: handleTable7, captures: captureTable2 });
+STORE_TRAP.resourceTables.push({ handles: handleTable7, captures: captureTable1 });
 HANDLE_TABLES[7] = handleTable7;
 
 const handleTable8 = [T_FLAG, 0];
 handleTable8._createdReps = new Set();
 handleTable8._componentIdx = 1;
 
-STORE_TRAP.resourceTables.push({ handles: handleTable8, captures: captureTable1 });
+STORE_TRAP.resourceTables.push({ handles: handleTable8, captures: captureTable2 });
 HANDLE_TABLES[8] = handleTable8;
 let exports2Hook0;
 
@@ -26312,9 +26312,9 @@ async function handle(arg0) {
         
         var handle0 = arg0[symbolRscHandle];
         if (!handle0) {
-          const rep = (arg0[symbolRscRep] ?? ++captureCnt2) >>> 0;
-          captureTable2.set(rep, arg0);
-          handle0 = rscTableCreateOwn(handleTable2, rep);
+          const rep = (arg0[symbolRscRep] ?? ++captureCnt1) >>> 0;
+          captureTable1.set(rep, arg0);
+          handle0 = rscTableCreateOwn(handleTable1, rep);
         }
         
         _debugLog('[iface="wasi:http/handler@0.3.0", function="handle"][Instruction::CallWasm] enter', {
@@ -26458,14 +26458,7 @@ function trampoline0(handle) {
     }
   }
 }
-
-const trampoline1Cancel = subtaskCancel.bind(null, 0, false);
-const trampoline1 = _conditionalSuspending1I32ToI32(
-_guardTrap(0, trampoline1Cancel, true),
-_suspendingImport(0, (subtaskRep) => trampoline1Cancel(subtaskRep, true)),
-);
-
-function trampoline2(handle) {
+function trampoline1(handle) {
   const handleEntry = rscTableRemove(handleTable1, handle);
   if (handleEntry.own) {
     
@@ -26474,12 +26467,12 @@ function trampoline2(handle) {
       captureTable1.delete(handleEntry.rep);
       STORE_TRAP.disposed.add(rsc);
       if (rsc[symbolDispose]) rsc[symbolDispose]();
-    } else if (Response[symbolCabiDispose]) {
-      Response[symbolCabiDispose](handleEntry.rep);
+    } else if (Request[symbolCabiDispose]) {
+      Request[symbolCabiDispose](handleEntry.rep);
     }
   }
 }
-function trampoline3(handle) {
+function trampoline2(handle) {
   const handleEntry = rscTableRemove(handleTable2, handle);
   if (handleEntry.own) {
     
@@ -26488,12 +26481,37 @@ function trampoline3(handle) {
       captureTable2.delete(handleEntry.rep);
       STORE_TRAP.disposed.add(rsc);
       if (rsc[symbolDispose]) rsc[symbolDispose]();
-    } else if (Request[symbolCabiDispose]) {
-      Request[symbolCabiDispose](handleEntry.rep);
+    } else if (Response[symbolCabiDispose]) {
+      Response[symbolCabiDispose](handleEntry.rep);
     }
   }
 }
-function trampoline4(handle) {
+let trampoline3 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 3,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline3.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatU64],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline3,
+});
+
+const trampoline4Cancel = subtaskCancel.bind(null, 0, false);
+const trampoline4 = _conditionalSuspending1I32ToI32(
+_guardTrap(0, trampoline4Cancel, true),
+_suspendingImport(0, (subtaskRep) => trampoline4Cancel(subtaskRep, true)),
+);
+
+function trampoline5(handle) {
   const handleEntry = rscTableRemove(handleTable3, handle);
   if (handleEntry.own) {
     
@@ -26507,24 +26525,6 @@ function trampoline4(handle) {
     }
   }
 }
-let trampoline5 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 5,
-  componentIdx: 0,
-  isAsync: false,
-  isManualAsync: _trampoline5.manuallyAsync,
-  paramLiftFns: [],
-  resultLowerFns: [_lowerFlatU64],
-  hasResultPointer: false,
-  funcTypeIsAsync: false,
-  getCallbackFn: () => null,
-  getPostReturnFn: () => null,
-  isCancellable: false,
-  memoryIdx: null,
-  stringEncoding: 'utf8',
-  getMemoryFn: () => null,
-  getReallocFn: undefined,
-  importFn: _trampoline5,
-});
 const trampoline6 = streamNew.bind(null, {
   streamTableIdx: 0,
   callerComponentIdx: 0,
@@ -27212,7 +27212,7 @@ let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline8.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
     tableIdx: 0,
@@ -27317,7 +27317,7 @@ let trampoline11 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline11.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
   resultLowerFns: [_lowerFlatU16],
   hasResultPointer: false,
   funcTypeIsAsync: false,
@@ -27335,7 +27335,7 @@ let trampoline12 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline12.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 1),_liftFlatU16],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2),_liftFlatU16],
   resultLowerFns: [
   _lowerFlatResult({
     caseMetas: [
@@ -27364,7 +27364,7 @@ let trampoline13 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline13.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
     tableIdx: 0,
@@ -28561,7 +28561,7 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline46.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2),
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
   _liftFlatOption({
     caseMetas: [
     ['none', null, 0, 0, 0, [] ],
@@ -28610,7 +28610,7 @@ let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline47.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
     caseMetas: [
@@ -28640,7 +28640,7 @@ let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline48.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2),
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
   _liftFlatOption({
     caseMetas: [
     ['none', null, 0, 0, 0, [] ],
@@ -28682,7 +28682,7 @@ let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline49.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
     caseMetas: [
@@ -28731,20 +28731,20 @@ let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
   isManualAsync: _trampoline50.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
-    tableIdx: 2,
+    tableIdx: 1,
     classNameFn: () => Request,
     createResourceFn: 
     (handle) => {
-      const rep = handleTable2[(handle << 1) + 1] % T_OWN;
-      let resourceObj = captureTable2.get(rep);
+      const rep = handleTable1[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable1.get(rep);
       if (!resourceObj) {
         resourceObj = Object.create(Request.prototype);
         Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
         Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
       } else {
-        captureTable2.delete(rep);
+        captureTable1.delete(rep);
       }
-      rscTableRemove(handleTable2, handle);
+      rscTableRemove(handleTable1, handle);
       return resourceObj;
     }
     ,
@@ -29662,7 +29662,7 @@ let trampoline54 = _lowerImportBackwardsCompat.bind(null, {
   ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
     componentIdx: 0,
-    tableIdx: 1,
+    tableIdx: 2,
     lowerFn: 
     function lowerImportedOwnedHost_Response(obj) {
       if (!(obj instanceof Response)) {
@@ -29670,9 +29670,9 @@ let trampoline54 = _lowerImportBackwardsCompat.bind(null, {
       }
       let handle = obj[symbolRscHandle];
       if (!handle) {
-        const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
-        captureTable1.set(rep, obj);
-        handle = rscTableCreateOwn(handleTable1, rep);
+        const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
+        captureTable2.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable2, rep);
       }
       return handle;
     }
@@ -30296,20 +30296,20 @@ let trampoline55 = _lowerImportBackwardsCompat.bind(null, {
   isManualAsync: _trampoline55.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
-    tableIdx: 1,
+    tableIdx: 2,
     classNameFn: () => Response,
     createResourceFn: 
     (handle) => {
-      const rep = handleTable1[(handle << 1) + 1] % T_OWN;
-      let resourceObj = captureTable1.get(rep);
+      const rep = handleTable2[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable2.get(rep);
       if (!resourceObj) {
         resourceObj = Object.create(Response.prototype);
         Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
         Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
       } else {
-        captureTable1.delete(rep);
+        captureTable2.delete(rep);
       }
-      rscTableRemove(handleTable1, handle);
+      rscTableRemove(handleTable2, handle);
       return resourceObj;
     }
     ,
@@ -31210,7 +31210,7 @@ let trampoline59 = _lowerImportBackwardsCompat.bind(null, {
   ],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
     componentIdx: 0,
-    tableIdx: 2,
+    tableIdx: 1,
     lowerFn: 
     function lowerImportedOwnedHost_Request(obj) {
       if (!(obj instanceof Request)) {
@@ -31218,9 +31218,9 @@ let trampoline59 = _lowerImportBackwardsCompat.bind(null, {
       }
       let handle = obj[symbolRscHandle];
       if (!handle) {
-        const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
-        captureTable2.set(rep, obj);
-        handle = rscTableCreateOwn(handleTable2, rep);
+        const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
+        captureTable1.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable1, rep);
       }
       return handle;
     }
@@ -31842,7 +31842,7 @@ let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline60.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatVariant({
     caseMetas: [[ "get", null, 0, 0, 0 ],[ "head", null, 0, 0, 0 ],[ "post", null, 0, 0, 0 ],[ "put", null, 0, 0, 0 ],[ "delete", null, 0, 0, 0 ],[ "connect", null, 0, 0, 0 ],[ "options", null, 0, 0, 0 ],[ "trace", null, 0, 0, 0 ],[ "patch", null, 0, 0, 0 ],[ "other", _lowerFlatStringAny, 8, 4, 2 ],],
     variantSize32: 12,
@@ -31866,7 +31866,7 @@ let trampoline61 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline61.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2),_liftFlatVariant({
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),_liftFlatVariant({
     caseMetas: [["get", null, 0, 0, 0, []],["head", null, 0, 0, 0, []],["post", null, 0, 0, 0, []],["put", null, 0, 0, 0, []],["delete", null, 0, 0, 0, []],["connect", null, 0, 0, 0, []],["options", null, 0, 0, 0, []],["trace", null, 0, 0, 0, []],["patch", null, 0, 0, 0, []],["other", _liftFlatStringAny, 8, 4, 2, ['i32','i32']],],
     variantSize32: 12,
     variantAlign32: 4,
@@ -31902,7 +31902,7 @@ let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline62.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
     caseMetas: [
@@ -31932,7 +31932,7 @@ let trampoline63 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline63.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2),
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
   _liftFlatOption({
     caseMetas: [
     ['none', null, 0, 0, 0, [] ],
@@ -31974,7 +31974,7 @@ let trampoline64 = _lowerImportBackwardsCompat.bind(null, {
   componentIdx: 0,
   isAsync: false,
   isManualAsync: _trampoline64.manuallyAsync,
-  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
     caseMetas: [
@@ -34599,17 +34599,7 @@ const trampoline70 = streamRead.bind(null, {
     size32: 1,
   },
 });
-
-const trampoline71 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-
-
-const trampoline72Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-const trampoline72 = _conditionalSuspending2I32ToI32(
-_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline72Wait(waitableSetRep, resultPtr, true), true),
-_suspendingImport(0, trampoline72Wait),
-);
-
-const trampoline73 = taskReturn.bind(null, {
+const trampoline71 = taskReturn.bind(null, {
   componentIdx: 0,
   useDirectParams: true,
   getMemoryFn: () => memory0,
@@ -34619,20 +34609,20 @@ const trampoline73 = taskReturn.bind(null, {
   _liftFlatResult({
     caseMetas: [['ok', _liftFlatOwn({
       componentIdx: 0,
-      tableIdx: 1,
+      tableIdx: 2,
       classNameFn: () => Response,
       createResourceFn: 
       (handle) => {
-        const rep = handleTable1[(handle << 1) + 1] % T_OWN;
-        let resourceObj = captureTable1.get(rep);
+        const rep = handleTable2[(handle << 1) + 1] % T_OWN;
+        let resourceObj = captureTable2.get(rep);
         if (!resourceObj) {
           resourceObj = Object.create(Response.prototype);
           Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
           Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
         } else {
-          captureTable1.delete(rep);
+          captureTable2.delete(rep);
         }
-        rscTableRemove(handleTable1, handle);
+        rscTableRemove(handleTable2, handle);
         return resourceObj;
       }
       ,
@@ -34943,7 +34933,7 @@ const trampoline73 = taskReturn.bind(null, {
     caseMetas: [
     [ 'ok', _lowerFlatOwn({
       componentIdx: 0,
-      tableIdx: 1,
+      tableIdx: 2,
       lowerFn: 
       function lowerImportedOwnedHost_Response(obj) {
         if (!(obj instanceof Response)) {
@@ -34951,9 +34941,9 @@ const trampoline73 = taskReturn.bind(null, {
         }
         let handle = obj[symbolRscHandle];
         if (!handle) {
-          const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
-          captureTable1.set(rep, obj);
-          handle = rscTableCreateOwn(handleTable1, rep);
+          const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
+          captureTable2.set(rep, obj);
+          handle = rscTableCreateOwn(handleTable2, rep);
         }
         return handle;
       }
@@ -35240,11 +35230,11 @@ const trampoline73 = taskReturn.bind(null, {
   stringEncoding: 'utf8',
   resultTypeIdx: 37,
 });
-let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 74,
+let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 72,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline74.manuallyAsync,
+  isManualAsync: _trampoline72.manuallyAsync,
   paramLiftFns: [_liftFlatU64],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatU8,
@@ -35261,8 +35251,18 @@ let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline74,
+  importFn: _trampoline72,
 });
+
+const trampoline73 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+
+
+const trampoline74Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+const trampoline74 = _conditionalSuspending2I32ToI32(
+_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline74Wait(waitableSetRep, resultPtr, true), true),
+_suspendingImport(0, trampoline74Wait),
+);
+
 const trampoline75 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
@@ -35417,20 +35417,20 @@ let trampoline77 = _suspendingImport(0, _lowerImport.bind(null, {
   isManualAsync: _trampoline77.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
-    tableIdx: 2,
+    tableIdx: 1,
     classNameFn: () => Request,
     createResourceFn: 
     (handle) => {
-      const rep = handleTable2[(handle << 1) + 1] % T_OWN;
-      let resourceObj = captureTable2.get(rep);
+      const rep = handleTable1[(handle << 1) + 1] % T_OWN;
+      let resourceObj = captureTable1.get(rep);
       if (!resourceObj) {
         resourceObj = Object.create(Request.prototype);
         Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
         Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
       } else {
-        captureTable2.delete(rep);
+        captureTable1.delete(rep);
       }
-      rscTableRemove(handleTable2, handle);
+      rscTableRemove(handleTable1, handle);
       return resourceObj;
     }
     ,
@@ -35441,7 +35441,7 @@ let trampoline77 = _suspendingImport(0, _lowerImport.bind(null, {
     caseMetas: [
     [ 'ok', _lowerFlatOwn({
       componentIdx: 0,
-      tableIdx: 1,
+      tableIdx: 2,
       lowerFn: 
       function lowerImportedOwnedHost_Response(obj) {
         if (!(obj instanceof Response)) {
@@ -35449,9 +35449,9 @@ let trampoline77 = _suspendingImport(0, _lowerImport.bind(null, {
         }
         let handle = obj[symbolRscHandle];
         if (!handle) {
-          const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
-          captureTable1.set(rep, obj);
-          handle = rscTableCreateOwn(handleTable1, rep);
+          const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
+          captureTable2.set(rep, obj);
+          handle = rscTableCreateOwn(handleTable2, rep);
         }
         return handle;
       }
@@ -36468,19 +36468,19 @@ const $init = (() => {
       ({ exports: exports0 } = yield instantiateCore(yield module1));
       ({ exports: exports1 } = yield instantiateCore(yield module0, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
         $root: {
-          "[subtask-cancel]": trampoline1,
+          "[subtask-cancel]": trampoline4,
           "[subtask-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline31), true), { _jcoMaySuspend: false }),
           "[waitable-join]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline28), true), { _jcoMaySuspend: false }),
           "[waitable-set-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline29), true), { _jcoMaySuspend: false }),
           "[waitable-set-new]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline27), true), { _jcoMaySuspend: false }),
-          "[waitable-set-poll]": exports0["26"],
-          "[waitable-set-wait]": exports0["27"],
+          "[waitable-set-poll]": exports0["28"],
+          "[waitable-set-wait]": exports0["29"],
         },
         "[export]$root": {
           "[task-cancel]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline30), true), { _jcoMaySuspend: false }),
         },
         "[export]wasi:http/handler@0.3.0": {
-          "[task-return]handle": exports0["28"],
+          "[task-return]handle": exports0["26"],
         },
         env: {
           __wasm_get_stack_pointer: contextGet.bind(null, { componentIdx: 0, slot: 0 }),
@@ -36601,8 +36601,8 @@ const $init = (() => {
           "[method]response.get-status-code": Object.assign(_guardTrap(0, trampoline11, false), { _jcoMaySuspend: false }),
           "[method]response.set-status-code": Object.assign(_guardTrap(0, trampoline12, false), { _jcoMaySuspend: false }),
           "[resource-drop]fields": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline0), true), { _jcoMaySuspend: false }),
-          "[resource-drop]request": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline3), true), { _jcoMaySuspend: false }),
-          "[resource-drop]request-options": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline4), true), { _jcoMaySuspend: false }),
+          "[resource-drop]request": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline1), true), { _jcoMaySuspend: false }),
+          "[resource-drop]request-options": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
           "[resource-drop]response": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline2), true), { _jcoMaySuspend: false }),
           "[static]fields.from-list": exports0["11"],
           "[static]request.consume-body": exports0["5"],
@@ -36619,8 +36619,8 @@ const $init = (() => {
           "get-insecure-seed": exports0["35"],
         },
         "wasi:random/random@0.3.0": {
-          "get-random-bytes": exports0["29"],
-          "get-random-u64": Object.assign(_guardTrap(0, trampoline5, false), { _jcoMaySuspend: false }),
+          "get-random-bytes": exports0["27"],
+          "get-random-u64": Object.assign(_guardTrap(0, trampoline3, false), { _jcoMaySuspend: false }),
         },
       })));
       memory0 = exports1.memory;
@@ -36655,9 +36655,9 @@ const $init = (() => {
           "24": Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
           "25": Object.assign(_guardTrap(0, trampoline70, true), { _jcoMaySuspend: false }),
           "26": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline71), true), { _jcoMaySuspend: false }),
-          "27": trampoline72,
+          "27": Object.assign(_guardTrap(0, trampoline72, false), { _jcoMaySuspend: false }),
           "28": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline73), true), { _jcoMaySuspend: false }),
-          "29": Object.assign(_guardTrap(0, trampoline74, false), { _jcoMaySuspend: false }),
+          "29": trampoline74,
           "3": Object.assign(_guardTrap(0, trampoline48, false), { _jcoMaySuspend: false }),
           "30": Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
           "31": Object.assign(_guardTrap(0, trampoline70, true), { _jcoMaySuspend: false }),
