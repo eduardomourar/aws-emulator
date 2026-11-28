@@ -39,6 +39,18 @@ pub async fn call_component(
         }
         builder.build().expect("a well-formed outgoing request URI")
     };
+    // The request's `Host` header still names whatever authority its ORIGINAL sender
+    // signed for (the front door's address for a client request `embedded-router`
+    // forwards, or a real AWS hostname for a request an in-guest AWS SDK client built for
+    // `ctx.callback()`) -- never this sibling's loopback authority, since nothing upstream
+    // of this call knew about it. Replacing it here keeps the header consistent with the
+    // URI above: without this, the peer's own `wasi:http` request validation rejects the
+    // request as cross-origin, which is exactly the confused-deputy case that check exists
+    // to catch, just not one that applies to a call this function itself is issuing.
+    parts.headers.insert(
+        http::header::HOST,
+        http::HeaderValue::from_str(authority).expect("a loopback authority is a valid header value"),
+    );
     let wstd_request = wstd::http::Request::from_parts(parts, wstd::http::body::Body::from(body.to_vec()));
 
     let response = wstd::http::Client::new()

@@ -22,13 +22,18 @@ mod serving;
 #[cfg(target_family = "wasm")]
 pub use serving::{handle_with, runtime};
 
+#[cfg(target_family = "wasm")]
+pub mod sibling;
+
 /// Defines `build_router` and, for `wasm32-wasip2`, the `wasi:http/proxy`
 /// component export, for an `embedded-*` crate that registers a single
-/// service with no `wasi:http/outgoing-handler` fallback and no extra
-/// internal-only routes.
+/// service with no extra internal-only routes. Falls back to
+/// [`sibling::SiblingDispatch`] for a request no locally registered service
+/// claims, so a cross-service callback (`ctx.callback()`) reaches the right
+/// sibling component over `wasi:http/outgoing-handler`.
 ///
 /// `embedded-iam`, `embedded-secretsmanager` and `embedded-router` each need
-/// one of those extras, so they keep their own hand-written
+/// extra internal-only routes, so they keep their own hand-written
 /// `build_router`/`wasi_http` instead of using this macro.
 #[macro_export]
 macro_rules! embedded_service {
@@ -40,6 +45,8 @@ macro_rules! embedded_service {
 
             let mut router = smithy_server_runtime::MultiServiceRouter::new();
             router.register_service(EmbeddedServiceImpl::new(engine));
+            #[cfg(target_family = "wasm")]
+            router.set_external_dispatch(std::sync::Arc::new($crate::sibling::SiblingDispatch));
             router
         }
 

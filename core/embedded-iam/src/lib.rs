@@ -15,6 +15,8 @@ pub fn build_router(engine: Arc<InMemoryEngine>) -> MultiServiceRouter {
     router.register_service(
         service_com_amazonaws_iam_awsidentitymanagementv20100508::EmulatedService::new(engine),
     );
+    #[cfg(target_family = "wasm")]
+    router.set_external_dispatch(std::sync::Arc::new(embedded_console::sibling::SiblingDispatch));
     router
 }
 

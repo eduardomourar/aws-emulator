@@ -626,6 +626,7 @@ name = "aws-emulator-embedded-console"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-emulator-smithy-server-runtime",
  "bytes",
  "futures",
  "http",

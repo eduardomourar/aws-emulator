@@ -24,6 +24,7 @@ tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 wstd = { workspace = true }
+smithy-server-runtime = { workspace = true }
 
 [features]
 # Serves the already-built wasm32-wasip3 components natively with the `wasmtime`
