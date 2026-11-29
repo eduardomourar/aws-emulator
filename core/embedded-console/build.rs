@@ -18,11 +18,12 @@
 //!   (shipped inside the Rust toolchain for this target) — the artifact `cargo
 //!   build` produces IS already a real Component Model binary, so there is no
 //!   separate "componentize" step to run.
-//! - **Transpile**: [`js_component_bindgen::transpile`] — the same engine
-//!   `jco transpile`'s CLI drives — called in-process, so this needs no
-//!   Node/npm at all (the bare `jco` package on npm is an unrelated
-//!   dependency-confusion placeholder; nothing here resolves a package by that
-//!   name).
+//! - **Transpile**: [`js_component_bindgen::transpile_with_config`], configured
+//!   with [`js_component_bindgen::config::presets::jco_transpile`] — the same
+//!   engine and defaults `jco transpile`'s CLI drives — called in-process, so
+//!   this needs no Node/npm at all (the bare `jco` package on npm is an
+//!   unrelated dependency-confusion placeholder; nothing here resolves a
+//!   package by that name).
 //!
 //! The one external prerequisite is `WASI_SDK_DIR`, pointing at a WASI SDK
 //! release (<https://github.com/WebAssembly/wasi-sdk/releases>). Its `bin/clang`
@@ -45,44 +46,8 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use js_component_bindgen::{transpile, AsyncMode, TranspileOpts};
-
-/// `jco`'s own default WASI shim table (its `wasiShim` option, ON unless the CLI's
-/// `--no-wasi-shim` turns it off), copied verbatim from `transpileBytes` in
-/// <https://github.com/bytecodealliance/jco/blob/main/packages/jco-transpile/src/transpile.ts>.
-///
-/// `js_component_bindgen::transpile` leaves WASI imports as bare `wasi:...`
-/// specifiers unless told otherwise — a browser's module loader then tries to
-/// `fetch` that literal string as a URL and fails
-/// (`GET wasi:random/random net::ERR_FAILED`). The glob key and the `#*` suffix on
-/// the value both matter: `"wasi:cli/*"` matches every interface in that
-/// package, and `#*` tells bindgen to bind each one as a same-named member of
-/// the mapped module (`import { preopens, types } from ".../filesystem"`) rather
-/// than flattening every individual function into its own top-level import —
-/// which the two interfaces this package's `web/vendor/preview3-shim` modules
-/// export, `preopens` and `types`, already support, and a flat per-function
-/// style does not (nothing there exports a bare `getDirectories` or `Descriptor`).
-///
-/// The versioned (`@0.3.0`-suffixed) entries are the ones that actually match
-/// these wasm32-wasip3 components; the unversioned ones are jco's own WASI
-/// 0.2 defaults, copied for parity even though nothing here imports a 0.2
-/// interface.
-fn wasi_shim_map() -> HashMap<String, String> {
-    const SUPPORTED_P3_VERSIONS: &[&str] = &["0.3.0-rc-2026-03-15", "0.3.0"];
-    const P2_PACKAGES: &[&str] = &["cli", "clocks", "filesystem", "http", "io", "random", "sockets"];
-    const P3_PACKAGES: &[&str] = &["cli", "clocks", "filesystem", "http", "random", "sockets"];
-
-    let mut map = HashMap::new();
-    for package in P2_PACKAGES {
-        map.insert(format!("wasi:{package}/*"), format!("@bytecodealliance/preview2-shim/{package}#*"));
-    }
-    for version in SUPPORTED_P3_VERSIONS {
-        for package in P3_PACKAGES {
-            map.insert(format!("wasi:{package}/*@{version}"), format!("@bytecodealliance/preview3-shim/{package}#*"));
-        }
-    }
-    map
-}
+use js_component_bindgen::config::presets::jco_transpile;
+use js_component_bindgen::{transpile_with_config, AsyncMode};
 
 const TRIGGER_VAR: &str = "EMULATOR_BUILD_WEB_COMPONENTS";
 const WASM_TARGET: &str = "wasm32-wasip3";
@@ -360,16 +325,13 @@ fn transpile_component(web_dir: &Path, wasm_path: &Path, short_name: &str) {
 
     println!("cargo:warning=Transpiling {short_name}...");
 
-    let opts = TranspileOpts {
-        name: module_name,
-        async_mode: Some(AsyncMode::JavaScriptPromiseIntegration { imports: Vec::new(), exports: Vec::new() }),
-        map: Some(wasi_shim_map()),
-        // `jco`'s own default (`noComponentErrorWrapping: opts.noComponentErrorWrapping ?? true`
-        // in transpile.ts) — the Rust struct's bare `Default` leaves this `false`.
-        no_component_error_wrapping: true,
-        ..Default::default()
-    };
-    let transpiled = transpile(&component_bytes, opts)
+    let mut config = jco_transpile(module_name).build();
+    config.opts.async_mode = Some(AsyncMode::JavaScriptPromiseIntegration { imports: Vec::new(), exports: Vec::new() });
+    // The preset leaves this `false` (its CLI counterpart's actual default is
+    // `true`, per `noComponentErrorWrapping: opts.noComponentErrorWrapping ?? true`
+    // in jco's own `transpile.ts`) — not yet covered by `config::presets::jco_transpile`.
+    config.opts.no_component_error_wrapping = true;
+    let transpiled = transpile_with_config(&component_bytes, config)
         .unwrap_or_else(|err| panic!("transpiling {short_name} ({}): {err}", wasm_path.display()));
 
     if out_dir.exists() {

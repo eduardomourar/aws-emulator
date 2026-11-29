@@ -53,19 +53,40 @@ pub async fn call_component(
     );
     let wstd_request = wstd::http::Request::from_parts(parts, wstd::http::body::Body::from(body.to_vec()));
 
-    let response = wstd::http::Client::new()
-        .send(wstd_request)
-        .await
-        .expect("the peer answered without a transport error");
+    // A transport failure here — the sibling this authority names isn't running, under a
+    // native multi-process topology, or the browser's own dispatch bridge has no component
+    // mounted for it — is this emulator's own topology being incomplete, not anything the
+    // CALLER did wrong: the caller signed a perfectly good request for a service this
+    // deployment just doesn't have running right now. Answering with a synthesized gateway
+    // error (that the caller's own retry/error handling can see and act on) keeps that
+    // distinct from this component's own trap, which would otherwise look identical to a
+    // bug in the request itself.
+    let response = match wstd::http::Client::new().send(wstd_request).await {
+        Ok(response) => response,
+        Err(error) => return unreachable_sibling_response(authority, &error.to_string()),
+    };
 
     let (parts, body) = response.into_parts();
     let body_bytes = {
         use wstd::http::BodyExt;
-        body.into_boxed_body()
-            .collect()
-            .await
-            .expect("reading the peer's response body")
-            .to_bytes()
+        match body.into_boxed_body().collect().await {
+            Ok(collected) => collected.to_bytes(),
+            Err(error) => return unreachable_sibling_response(authority, &error.to_string()),
+        }
     };
     http::Response::from_parts(parts, body_bytes)
+}
+
+/// The answer for a sibling this emulator's own topology has no running component behind:
+/// a 502, the status an HTTP gateway gives for an upstream it could not reach, carrying the
+/// same `__type`/`message` shape every service's own refusal does so a caller's existing
+/// error handling for an AWS-shaped error recognizes this as one too.
+fn unreachable_sibling_response(authority: &str, reason: &str) -> http::Response<bytes::Bytes> {
+    http::Response::builder()
+        .status(502)
+        .header("content-type", "application/json")
+        .body(bytes::Bytes::from(format!(
+            r#"{{"__type":"InternalFailure","message":"the service behind {authority} could not be reached: {reason}"}}"#
+        )))
+        .expect("a well-formed response")
 }

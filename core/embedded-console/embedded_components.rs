@@ -312,15 +312,23 @@ const SIMPLE_EMBEDDED_COMPONENTS: &[(&str, &str)] = &[
     // services on one `MultiServiceRouter`, which already disambiguates them by path --
     // see its own `lib.rs`.
     ("applicationautoscaling", "service-com-amazonaws-applicationautoscaling-anyscalefrontendservice"),
-    // Also unblocked by the same `lambda` fix: `cloudformation` reaches `lambda`
-    // transitively through `glue`'s own `[build-dependencies]`, same as the five above.
-    // Needed its own two fixes beyond that: its own unsplit `tokio = { workspace = true,
-    // features = [...] }` (ADDS-not-replaces, same bug as everywhere else) and the
-    // unconditional `"rt-tokio"` on its own `aws-sdk-s3`/`-iam`; plus the same
-    // ADDS-not-replaces `tokio` bug, independently, in
-    // `service-com-amazonaws-organizations-awsorganizationsv20161128` (reached
-    // transitively, `tokio` unused in its own source at all).
-    ("cloudformation", "service-com-amazonaws-cloudformation-cloudformation"),
+    // `cloudformation` is NOT here, even though it compiles clean for wasm32-wasip3 on its
+    // own (unblocked by the same `lambda` fix everything above was, plus its own unsplit
+    // `tokio` and unconditional `aws-sdk-s3`/`-iam` `"rt-tokio"` fixes): its provisioning
+    // calls SSM, ECR and IAM via `ctx.callback()` from WITHIN the handler answering the
+    // incoming request, not from a detached task — a server making a client call while
+    // still inside its own async-lifted `handle()` export, which traps
+    // (`wasm trap: unreachable` / `cannot enter component instance`) on this toolchain the
+    // same way `embedded-router`'s own nested dispatch did (see that crate's and
+    // `build.rs`'s comments). `embedded-router` worked around it by moving dispatch to JS
+    // entirely, never nesting a call in Rust at all — not available here, since these are
+    // real provisioning calls, not routing. `core/embedded-cloudformation` is hand-written
+    // instead (like `embedded-eventbridge`) to register SSM, ECR and IAM on the SAME
+    // `MultiServiceRouter` as CloudFormation, so those three calls are answered in-process,
+    // the way the native multi-service build already answers them, with no component
+    // boundary — and no nested call — to cross at all. `SiblingDispatch` still answers
+    // everything else CloudFormation provisions, over the usual outgoing-handler fallback.
+
     // `ssm` and `ecs` were ALSO originally deferred alongside `eventbridge`/`sfn`/
     // `scheduler`/`appconfig` for the same `lambda`-through-`glue` reason, but both
     // already carried the standard wasm-safe `tokio` split from an earlier pass (see this
