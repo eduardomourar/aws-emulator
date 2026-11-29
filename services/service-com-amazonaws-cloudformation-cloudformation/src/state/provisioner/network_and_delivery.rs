@@ -2871,7 +2871,7 @@ pub(super) async fn certificate_authority_csr(
                     })
             }
             Err(refusal) if refusal.code == ACMPCA_REQUEST_IN_PROGRESS => {
-                ::tokio::time::sleep(ACMPCA_PENDING_VALUE_INTERVAL).await;
+                crate::state::background_task::sleep(ACMPCA_PENDING_VALUE_INTERVAL).await;
             }
             Err(refusal) => return Err(refusal),
         }
@@ -3008,7 +3008,7 @@ pub(super) async fn issued_certificate(
                     })
             }
             Err(refusal) if refusal.code == ACMPCA_REQUEST_IN_PROGRESS => {
-                ::tokio::time::sleep(ACMPCA_PENDING_VALUE_INTERVAL).await;
+                crate::state::background_task::sleep(ACMPCA_PENDING_VALUE_INTERVAL).await;
             }
             Err(refusal) => return Err(refusal),
         }

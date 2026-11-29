@@ -1852,7 +1852,7 @@ pub(crate) async fn terminate_eb_environment(
         ) {
             return Ok(());
         }
-        ::tokio::time::sleep(ENVIRONMENT_TERMINATION_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(ENVIRONMENT_TERMINATION_CHECK_INTERVAL).await;
     }
     Err(Refusal {
         code: NOT_STABILIZED.to_string(),
@@ -3272,7 +3272,7 @@ pub(crate) async fn batch_await_valid(
                     message: format!("{identifier} is INVALID"),
                 })
             }
-            _ => ::tokio::time::sleep(BATCH_DELETION_CHECK_INTERVAL).await,
+            _ => crate::state::background_task::sleep(BATCH_DELETION_CHECK_INTERVAL).await,
         }
     }
     Err(Refusal {
@@ -3338,7 +3338,7 @@ pub(crate) async fn batch_await_gone(
         {
             return Ok(());
         }
-        ::tokio::time::sleep(BATCH_DELETION_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(BATCH_DELETION_CHECK_INTERVAL).await;
     }
     Err(Refusal {
         code: "ResourceInUseException".to_string(),

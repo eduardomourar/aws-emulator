@@ -654,7 +654,7 @@ async fn await_settled(
         if !provisioning && !updating {
             return;
         }
-        ::tokio::time::sleep(SETTLE_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(SETTLE_CHECK_INTERVAL).await;
     }
 }
 

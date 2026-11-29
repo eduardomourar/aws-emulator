@@ -18,5 +18,9 @@ fn router() -> &'static smithy_server_runtime::MultiServiceRouter {
 async fn main(
     request: wstd::http::Request<wstd::http::body::Body>,
 ) -> Result<wstd::http::Response<wstd::http::body::Body>, wstd::http::Error> {
-    handle_with(request, |req| async move { runtime().block_on(router().dispatch(req)) }).await
+    handle_with(request, |mut req| async move {
+        embedded_console::sibling::restore_recursion_depth(&mut req, router());
+        runtime().block_on(router().dispatch(req))
+    })
+    .await
 }

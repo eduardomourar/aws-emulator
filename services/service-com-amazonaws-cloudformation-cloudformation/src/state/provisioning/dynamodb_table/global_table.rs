@@ -564,7 +564,7 @@ async fn await_no_replicas(
         {
             return;
         }
-        ::tokio::time::sleep(SETTLED_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(SETTLED_CHECK_INTERVAL).await;
     }
 }
 

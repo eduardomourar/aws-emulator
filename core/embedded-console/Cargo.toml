@@ -25,6 +25,9 @@ tokio = { version = "1", features = ["rt-multi-thread"] }
 [target.'cfg(target_family = "wasm")'.dependencies]
 wstd = { workspace = true }
 smithy-server-runtime = { workspace = true }
+# `sigv4_credential_scope`/`authentication_enabled`: `sibling::restore_recursion_depth` reads
+# these to decide whether a forwarded `CallbackRecursionDepth` is trustworthy.
+emulator-server = { workspace = true }
 
 [features]
 # Serves the already-built wasm32-wasip3 components natively with the `wasmtime`

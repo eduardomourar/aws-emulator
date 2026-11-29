@@ -13,7 +13,7 @@
 //! with no local service of its own to dispatch to first.
 
 #[cfg(target_family = "wasm")]
-mod outgoing;
+pub mod outgoing;
 #[cfg(target_family = "wasm")]
 pub use outgoing::call_component;
 
@@ -65,7 +65,11 @@ macro_rules! embedded_service {
 
             #[wstd::http_server]
             async fn main(request: Request<Body>) -> Result<Response<Body>, Error> {
-                handle_with(request, |req| async move { runtime().block_on(router().dispatch(req)) }).await
+                handle_with(request, |mut req| async move {
+                    $crate::sibling::restore_recursion_depth(&mut req, router());
+                    runtime().block_on(router().dispatch(req))
+                })
+                .await
             }
         }
     };

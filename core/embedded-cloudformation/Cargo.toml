@@ -14,6 +14,15 @@ engine = { workspace = true }
 smithy-server-runtime = { workspace = true }
 emulator-server = { workspace = true }
 service-com-amazonaws-cloudformation-cloudformation = { workspace = true }
+# Registered on the SAME `MultiServiceRouter` as CloudFormation (see `src/lib.rs`), so its
+# `ctx.callback()` calls for an `AWS::SSM::Parameter`/`AWS::ECR::Repository`/role trust
+# check/`AWS::S3::Bucket`/`AWS::KMS::Key` are answered in-process, with no component
+# boundary to cross.
+service-com-amazonaws-ssm-amazonssm = { workspace = true }
+service-com-amazonaws-ecr-amazonec2containerregistry-v20150921 = { workspace = true }
+service-com-amazonaws-iam-awsidentitymanagementv20100508 = { workspace = true }
+service-com-amazonaws-s3-amazons3 = { workspace = true }
+service-com-amazonaws-kms-trentservice = { workspace = true }
 # WASM-EMBEDDED EXPERIMENT: see core/embedded-secretsmanager/Cargo.toml for why these
 # two dependencies are split by target.
 tokio = { version = "1", features = ["sync", "macros", "io-util", "rt", "time"] }

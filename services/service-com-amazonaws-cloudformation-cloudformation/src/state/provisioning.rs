@@ -3866,7 +3866,7 @@ async fn settle_accepted_removals(
             return;
         }
         if attempt > 0 {
-            ::tokio::time::sleep(ACCEPTED_REMOVAL_RETRY_DELAY).await;
+            crate::state::background_task::sleep(ACCEPTED_REMOVAL_RETRY_DELAY).await;
         }
         let mut still_removing: Vec<Stabilising> = Vec::new();
         for pending in ::std::mem::take(&mut outcome.removing) {
@@ -4710,7 +4710,7 @@ pub async fn unwind(
         if outcome.failure.is_none() {
             break;
         }
-        ::tokio::time::sleep(UNWIND_RETRY_DELAY).await;
+        crate::state::background_task::sleep(UNWIND_RETRY_DELAY).await;
         let remaining = ::std::mem::take(&mut outcome.resources);
         // What the earlier attempts transitioned happened BEFORE what this one does. The
         // refusal this attempt is about to retry was not that resource's OUTCOME — its

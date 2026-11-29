@@ -21,6 +21,11 @@
 //! synchronous signature without reintroducing a blocking shim — which is
 //! exactly the `wit_bindgen`-task-state conflict this rewrite is for.
 
+/// The header [`call_component`] carries a request's [`CallbackRecursionDepth`] extension
+/// across in, so the sibling it reaches can restore it — see [`crate::sibling::restore_recursion_depth`]
+/// for the receiving half and the trust condition that makes forwarding it safe.
+pub const RECURSION_DEPTH_HEADER: &str = "x-aws-emulator-callback-recursion-depth";
+
 /// Sends `request` to `authority` over `wasi:http/outgoing-handler`, plain HTTP
 /// (no TLS termination to forward through). Under a browser host, `authority`
 /// names no real host and the host's own JS glue decides which component
@@ -31,7 +36,20 @@ pub async fn call_component(
     authority: &str,
     request: http::Request<bytes::Bytes>,
 ) -> http::Response<bytes::Bytes> {
+    // [`smithy_server_runtime::CallbackRecursionDepth`] is a typed request EXTENSION, an
+    // in-memory-only annotation that never reaches the bytes this function is about to put
+    // on the wire — so a sibling crossed through here would otherwise see a plain external
+    // request, unable to tell it apart from the one `ctx.callback()` itself made. Stamping
+    // it as a header here, and reconstructing the extension from that header on the
+    // receiving side, carries the SAME signal across the one hop that loses it.
+    let recursion_depth = request.extensions().get::<::smithy_server_runtime::CallbackRecursionDepth>().copied();
     let (mut parts, body) = request.into_parts();
+    if let Some(depth) = recursion_depth {
+        parts.headers.insert(
+            http::HeaderName::from_static(RECURSION_DEPTH_HEADER),
+            http::HeaderValue::from(u16::from(depth.0)),
+        );
+    }
     parts.uri = {
         let mut builder = http::Uri::builder().scheme("http").authority(authority);
         if let Some(path_and_query) = parts.uri.path_and_query() {

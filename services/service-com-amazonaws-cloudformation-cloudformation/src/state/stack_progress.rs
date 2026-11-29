@@ -156,10 +156,10 @@ fn drive<Eng: Send + Sync + 'static>(
     let target = target.map(ToString::to_string);
     // DETACHED on purpose: the work outlives the call that started it, exactly as the
     // deployment it carries on does. Nothing of it is unbounded, for the reasons above.
-    ::tokio::spawn(async move {
+    super::background_task::spawn_detached(async move {
         let _slot = slot;
         for pass in 0..MAX_PASSES {
-            ::tokio::time::sleep(pass_interval(pass)).await;
+            super::background_task::sleep(pass_interval(pass)).await;
             let Some(state) = super::service_state(&*engine) else {
                 return;
             };

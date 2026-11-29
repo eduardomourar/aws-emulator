@@ -327,11 +327,11 @@ pub fn start<Eng: Send + Sync + 'static>(
     // DETACHED on purpose: the macro runs for as long as its function runs, which outlasts the
     // call that submitted the template — exactly as the deployment work a provider's answer
     // owes outlasts the answer. Nothing of it is unbounded, for the reasons above.
-    ::tokio::spawn(async move {
+    super::background_task::spawn_detached(async move {
         // The change set reports `CREATE_PENDING` until the clock makes the next status due,
         // so the macros are handed over once the creation is reported IN PROGRESS: the status
         // a client polls is the one the work is really in.
-        ::tokio::time::sleep(super::STATUS_TRANSITION_DELAY).await;
+        super::background_task::sleep(super::STATUS_TRANSITION_DELAY).await;
         // ...and then its turn among the expansions this service performs at once. A task
         // whose turn comes after the creation's own deadline has settled it finds the change
         // set owing nothing and invokes no macro at all ([`still_owed`]).
@@ -373,7 +373,7 @@ pub fn start<Eng: Send + Sync + 'static>(
         // are given: a function that answers nothing cannot hold the chain past the instant
         // the creation it is computing is settled at.
         let chain = processed_fragment(&ctx, &region, &pending, &body, &state, &change_set_id);
-        let answered = match ::tokio::time::timeout(MACRO_ANSWER_DEADLINE, chain).await {
+        let answered = match super::background_task::timeout(MACRO_ANSWER_DEADLINE, chain).await {
             Ok(answered) => answered,
             Err(_elapsed) => Err(pending.unanswered_reason()),
         };

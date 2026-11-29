@@ -95,6 +95,52 @@ pub fn unknown_service_response() -> http::Response<bytes::Bytes> {
 /// router.
 pub struct SiblingDispatch;
 
+/// Restores the [`smithy_server_runtime::CallbackRecursionDepth`] extension
+/// [`crate::outgoing::RECURSION_DEPTH_HEADER`] carried across the wire, on an incoming
+/// request this component's own `wasi_http` entry point is about to hand `router` —
+/// before `router.dispatch` ever sees it, so every handler's `is_in_process_call`-style
+/// check (each service's own, over [`smithy_server_runtime::CallbackRecursionDepth`])
+/// reads the same thing it would have read staying inside one process the whole way.
+///
+/// TRUSTED ONLY when it cannot have been forged: either this router verifies no
+/// signature at all ([`emulator_server::authentication_enabled`] off, the same mode
+/// that leaves every OTHER authorization decision open too), or the request's own
+/// `Authorization` names the access key id [`router`]'s own authenticators vend — which
+/// a caller cannot do without the matching secret, and `router.dispatch` independently
+/// re-verifies the signature against regardless of this function's own say. A caller
+/// who merely KNOWS that access key id (any legitimate direct caller of this emulator's
+/// published root credentials, by design) still cannot forge a request that verifies as
+/// it without the secret, so trusting the header once the claimed identity matches is no
+/// weaker than the account-credential check every one of these services already applies
+/// before this signal grants anything.
+///
+/// The header is removed whether or not it is trusted, so it never reaches a handler as
+/// an ordinary header a client could instead have sent itself.
+pub fn restore_recursion_depth(
+    request: &mut http::Request<bytes::Bytes>,
+    router: &smithy_server_runtime::MultiServiceRouter,
+) {
+    let Some(depth) = request
+        .headers_mut()
+        .remove(crate::outgoing::RECURSION_DEPTH_HEADER)
+        .and_then(|value| value.to_str().ok()?.parse::<u8>().ok())
+    else {
+        return;
+    };
+    let trusted = !::emulator_server::authentication_enabled()
+        || ::emulator_server::sigv4_credential_scope(request.headers()).is_some_and(|scope| {
+            router.vended_credentials().iter().any(|vended| match vended {
+                ::emulator_server::VendedCredentials::AwsAccessKey { access_key_id, .. } => {
+                    *access_key_id == scope.access_key_id
+                }
+                _ => false,
+            })
+        });
+    if trusted {
+        request.extensions_mut().insert(smithy_server_runtime::CallbackRecursionDepth(depth));
+    }
+}
+
 impl smithy_server_runtime::ExternalDispatch for SiblingDispatch {
     fn dispatch(
         &self,

@@ -1075,20 +1075,19 @@ pub(super) async fn dispatch(
     // the chain's recursion depth is stamped on the request exactly as it is for a call made
     // here (`smithy_server_runtime::CallbackRecursionDepth`).
     let connector = ctx.callback().http_connector();
-    // ABORTED WITH THE CALLER: the task's handle is held in a guard that aborts it when
-    // dropped, so a request that goes away — a client that disconnected, a wait that ran out
-    // — takes the work it started with it instead of leaving it running (and spawning
-    // further levels of its own).
-    let mut served = AbortedWithTheCaller(::tokio::spawn(async move {
+    // Held in a guard that cancels the task when dropped (see `SpawnedCall`), so a request
+    // that goes away — a client that disconnected, a wait that ran out — takes the work it
+    // started with it instead of leaving it running (and spawning further levels of its own).
+    let mut served = super::super::background_task::SpawnedCall::new(async move {
         ::aws_smithy_runtime_api::client::http::HttpConnector::call(&connector, request).await
-    }));
+    });
     let response = served
         .answered()
         .await
         // The task was cancelled or panicked: nothing answered, which is what the caller is
         // told. A panic in another service's handler is that service's own fault and is not
         // swallowed — it is reported as the failure of this call.
-        .map_err(|error| error.to_string())?
+        ?
         .map_err(|error| error.to_string())?;
     let status = response.status().as_u16();
     let reported = answered
@@ -1108,31 +1107,6 @@ pub(super) async fn dispatch(
     Ok((status, reported, payload))
 }
 
-/// One in-process call's task, held so that dropping this guard ABORTS it.
-///
-/// `tokio::spawn` detaches: dropping a `JoinHandle` leaves the task running, and for a call
-/// that re-enters this walk that means a request nobody is waiting for any more goes on
-/// deploying (and spawning further levels). The guard makes the task's lifetime the caller's:
-/// the awaiting future owns it, and whatever drops that future — a disconnected client, a
-/// ceiling that ran out, a cancelled operation — stops the work it set off.
-pub(super) struct AbortedWithTheCaller<T>(pub(super) ::tokio::task::JoinHandle<T>);
-
-impl<T> AbortedWithTheCaller<T> {
-    /// What the task answered, awaited through the handle the guard holds (a `JoinHandle` is
-    /// `Unpin`, so it is polled in place and the guard keeps ownership until the answer or the
-    /// cancellation).
-    pub(super) async fn answered(&mut self) -> Result<T, ::tokio::task::JoinError> {
-        (&mut self.0).await
-    }
-}
-
-impl<T> Drop for AbortedWithTheCaller<T> {
-    fn drop(&mut self) {
-        // A task that has already answered is finished, and aborting a finished task does
-        // nothing — so this is the cancellation path only.
-        self.0.abort();
-    }
-}
 
 /// SigV4-sign one in-process request to another emulated service, in place.
 ///

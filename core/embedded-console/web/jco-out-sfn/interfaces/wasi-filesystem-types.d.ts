@@ -183,17 +183,17 @@ export class Descriptor {
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  getFlags(): Promise<DescriptorFlags> | DescriptorFlags;
+  getFlags(): Promise<DescriptorFlags>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  stat(): Promise<DescriptorStat> | DescriptorStat;
+  stat(): Promise<DescriptorStat>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor> | Descriptor;
+  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  metadataHash(): Promise<MetadataHashValue> | MetadataHashValue;
+  metadataHash(): Promise<MetadataHashValue>;
 }

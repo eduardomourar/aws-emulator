@@ -460,6 +460,11 @@ pub mod provider_responses;
 /// performs on this store.
 pub mod handle_signals;
 
+/// A detached task that outlives the call that started it — `tokio::spawn` on native,
+/// `wstd::runtime::spawn` on `wasm32`, where that task's own later outgoing call needs to
+/// stay part of a Component Model task the host recognizes.
+mod background_task;
+
 /// Carrying out what a landed provider answer owes — the requests the operation behind it
 /// still has to publish — without waiting for the next client call.
 pub mod provider_driver;

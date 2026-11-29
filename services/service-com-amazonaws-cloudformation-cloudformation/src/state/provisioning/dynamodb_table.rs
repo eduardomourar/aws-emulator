@@ -1024,7 +1024,7 @@ async fn await_settled(
         if !in_change_window(status) {
             return;
         }
-        ::tokio::time::sleep(SETTLED_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(SETTLED_CHECK_INTERVAL).await;
     }
 }
 

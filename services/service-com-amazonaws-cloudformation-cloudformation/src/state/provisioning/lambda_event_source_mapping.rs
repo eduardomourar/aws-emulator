@@ -367,7 +367,7 @@ pub(super) async fn delete(
             Ok(_) => return Ok(()),
             Err(refusal) if refusal.code == MAPPING_NOT_FOUND => return Ok(()),
             Err(refusal) if refusal.code == RESOURCE_IN_USE && attempt + 1 < SETTLE_CHECKS => {
-                ::tokio::time::sleep(SETTLE_CHECK_INTERVAL).await;
+                crate::state::background_task::sleep(SETTLE_CHECK_INTERVAL).await;
             }
             Err(refusal) => return Err(refusal),
         }
@@ -475,7 +475,7 @@ async fn await_settled(
         if !settling {
             return;
         }
-        ::tokio::time::sleep(SETTLE_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(SETTLE_CHECK_INTERVAL).await;
     }
 }
 

@@ -128,10 +128,10 @@ pub fn drive_landed_answer<Eng: Send + Sync + 'static>(engine: &Arc<Eng>, region
     // DETACHED on purpose: the work outlives the write that made it due, exactly as it
     // outlives the client call that would otherwise have driven it. The task holds only
     // cloneable handles, so it borrows nothing of the request that started it.
-    ::tokio::spawn(async move {
+    super::background_task::spawn_detached(async move {
         for pass in 0..DRIVE_ATTEMPTS {
             if pass > 0 {
-                ::tokio::time::sleep(super::STATUS_TRANSITION_DELAY).await;
+                super::background_task::sleep(super::STATUS_TRANSITION_DELAY).await;
             }
             // The parts a context is built over name nothing: this task serves no request,
             // so there is no caller, no credential and no body — the Region the work runs for

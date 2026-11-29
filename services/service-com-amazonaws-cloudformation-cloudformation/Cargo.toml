@@ -124,6 +124,12 @@ tokio = { workspace = true }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 aws-sdk-iam = { version = "1", default-features = false, features = ["rt-tokio", "behavior-version-latest"] }
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+# `wstd::runtime::spawn`/`wstd::task::sleep`: the Component Model-aware replacements for
+# `tokio::spawn`/`tokio::time::sleep` a detached background task needs on this target (see
+# `state::background_task`).
+wstd = { workspace = true }
+
 [build-dependencies]
 emulator-core-build-support = { workspace = true }
 

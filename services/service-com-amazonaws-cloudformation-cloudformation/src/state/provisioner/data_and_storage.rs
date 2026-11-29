@@ -551,7 +551,7 @@ pub(super) async fn awaited_kinesis_stream_status(
         if reported != KINESIS_STREAM_CREATING && reported != KINESIS_STREAM_UPDATING {
             return Ok(Some(reported));
         }
-        ::tokio::time::sleep(KINESIS_STREAM_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(KINESIS_STREAM_CHECK_INTERVAL).await;
     }
     Ok(Some(reported))
 }

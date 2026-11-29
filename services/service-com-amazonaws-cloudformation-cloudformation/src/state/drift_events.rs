@@ -263,7 +263,7 @@ pub fn settle_when_due<Eng: Send + Sync + 'static>(
         );
         return;
     };
-    ::tokio::spawn(async move {
+    super::background_task::spawn_detached(async move {
         let _slot = slot;
         for _ in 0..MAX_SETTLE_WAITS {
             let Some(due) = conclusion_due(&*engine, &settling.detection_id) else {
@@ -275,7 +275,7 @@ pub fn settle_when_due<Eng: Send + Sync + 'static>(
                 .duration_since(SystemTime::now())
                 .unwrap_or_default()
                 .saturating_add(SETTLE_SLACK);
-            ::tokio::time::sleep(wait).await;
+            super::background_task::sleep(wait).await;
             let claimed = match super::service_state(&*engine) {
                 None => Vec::new(),
                 Some(state) => {

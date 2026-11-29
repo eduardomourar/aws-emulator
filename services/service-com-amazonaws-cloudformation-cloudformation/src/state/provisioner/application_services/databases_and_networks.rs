@@ -1703,7 +1703,7 @@ pub(crate) async fn confirm_db_instance_deleted(
             Ok(None) | Err(_) => return,
             Ok(Some(_)) => {}
         }
-        ::tokio::time::sleep(DELETION_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(DELETION_CHECK_INTERVAL).await;
     }
 }
 
@@ -2926,7 +2926,7 @@ pub(crate) async fn await_db_proxy_ready(
             Ok(Readiness::Pending(_)) => {}
             Ok(_) | Err(_) => return,
         }
-        ::tokio::time::sleep(DB_PROXY_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(DB_PROXY_CHECK_INTERVAL).await;
     }
 }
 
@@ -2980,7 +2980,7 @@ pub(crate) async fn confirm_db_proxy_deleted(
             Ok(None) | Err(_) => return,
             Ok(Some(_)) => {}
         }
-        ::tokio::time::sleep(DB_PROXY_CHECK_INTERVAL).await;
+        crate::state::background_task::sleep(DB_PROXY_CHECK_INTERVAL).await;
     }
 }
 

@@ -333,7 +333,7 @@ async fn called_carrying(
             headers.extend(super::progress_probe::probe_header(stack));
         }
     }
-    match ::tokio::time::timeout(
+    match super::super::background_task::timeout(
         CALL_CEILING,
         call_query_carrying(
             ctx,
