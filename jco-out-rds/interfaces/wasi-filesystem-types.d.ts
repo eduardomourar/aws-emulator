@@ -194,53 +194,53 @@ export class Descriptor {
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  getFlags(): Promise<DescriptorFlags> | DescriptorFlags;
+  getFlags(): Promise<DescriptorFlags>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  setSize(size: Filesize): Promise<void> | void;
+  setSize(size: Filesize): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  sync(): Promise<void> | void;
+  sync(): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  createDirectoryAt(path: string): Promise<void> | void;
+  createDirectoryAt(path: string): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  stat(): Promise<DescriptorStat> | DescriptorStat;
+  stat(): Promise<DescriptorStat>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  statAt(pathFlags: PathFlags, path: string): Promise<DescriptorStat> | DescriptorStat;
+  statAt(pathFlags: PathFlags, path: string): Promise<DescriptorStat>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  setTimesAt(pathFlags: PathFlags, path: string, dataAccessTimestamp: NewTimestamp, dataModificationTimestamp: NewTimestamp): Promise<void> | void;
+  setTimesAt(pathFlags: PathFlags, path: string, dataAccessTimestamp: NewTimestamp, dataModificationTimestamp: NewTimestamp): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor> | Descriptor;
+  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  readlinkAt(path: string): Promise<string> | string;
+  readlinkAt(path: string): Promise<string>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  removeDirectoryAt(path: string): Promise<void> | void;
+  removeDirectoryAt(path: string): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  unlinkFileAt(path: string): Promise<void> | void;
+  unlinkFileAt(path: string): Promise<void>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  metadataHash(): Promise<MetadataHashValue> | MetadataHashValue;
+  metadataHash(): Promise<MetadataHashValue>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  metadataHashAt(pathFlags: PathFlags, path: string): Promise<MetadataHashValue> | MetadataHashValue;
+  metadataHashAt(pathFlags: PathFlags, path: string): Promise<MetadataHashValue>;
 }

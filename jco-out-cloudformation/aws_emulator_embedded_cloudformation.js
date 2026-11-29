@@ -2,9 +2,17 @@
 import { environment, exit as exit$1, stderr, stdin, stdout, terminalInput, terminalOutput, terminalStderr, terminalStdin, terminalStdout } from "@bytecodealliance/preview3-shim/cli";
 import { monotonicClock, systemClock } from "@bytecodealliance/preview3-shim/clocks";
 import { preopens, types } from "@bytecodealliance/preview3-shim/filesystem";
-import { types as types$1 } from "@bytecodealliance/preview3-shim/http";
+import { client, types as types$1 } from "@bytecodealliance/preview3-shim/http";
 import { insecureSeed, random } from "@bytecodealliance/preview3-shim/random";
-const { getEnvironment } = environment;
+const { getArguments,
+  getEnvironment } = environment;
+
+if (getArguments=== undefined) {
+  const err = new Error("unexpectedly undefined local import 'getArguments', was 'getArguments' available at instantiation?");
+  console.error("ERROR:", err.toString());
+  throw err;
+}
+
 
 if (getEnvironment=== undefined) {
   const err = new Error("unexpectedly undefined local import 'getEnvironment', was 'getEnvironment' available at instantiation?");
@@ -92,9 +100,17 @@ if (getTerminalStdout=== undefined) {
   throw err;
 }
 
-const { now,
+const { getResolution,
+  now,
   waitFor,
   waitUntil } = monotonicClock;
+
+if (getResolution=== undefined) {
+  const err = new Error("unexpectedly undefined local import 'getResolution', was 'getResolution' available at instantiation?");
+  console.error("ERROR:", err.toString());
+  throw err;
+}
+
 
 if (now=== undefined) {
   const err = new Error("unexpectedly undefined local import 'now', was 'now' available at instantiation?");
@@ -116,7 +132,15 @@ if (waitUntil=== undefined) {
   throw err;
 }
 
-const { now: now$1 } = systemClock;
+const { getResolution: getResolution$1,
+  now: now$1 } = systemClock;
+
+if (getResolution$1=== undefined) {
+  const err = new Error("unexpectedly undefined local import 'getResolution$1', was 'getResolution' available at instantiation?");
+  console.error("ERROR:", err.toString());
+  throw err;
+}
+
 
 if (now$1=== undefined) {
   const err = new Error("unexpectedly undefined local import 'now$1', was 'now' available at instantiation?");
@@ -136,6 +160,14 @@ const { Descriptor } = types;
 
 if (Descriptor=== undefined) {
   const err = new Error("unexpectedly undefined local import 'Descriptor', was 'Descriptor' available at instantiation?");
+  console.error("ERROR:", err.toString());
+  throw err;
+}
+
+const { send } = client;
+
+if (send=== undefined) {
+  const err = new Error("unexpectedly undefined local import 'send', was 'send' available at instantiation?");
   console.error("ERROR:", err.toString());
   throw err;
 }
@@ -246,9 +278,25 @@ function toInt32(val) {
 }
 
 
+function toUint16(val) {
+  
+  val >>>= 0;
+  val %= 2 ** 16;
+  return val;
+}
+
+
 function toUint32(val) {
   
   return val >>> 0;
+}
+
+
+function toUint8(val) {
+  
+  val >>>= 0;
+  val %= 2 ** 8;
+  return val;
 }
 
 
@@ -319,7 +367,7 @@ function _utf16AllocateAndEncode(str, realloc, memory) {
     }
     put(i, ch);
   }
-  return { ptr, len, codepoints: [...str].length };
+  return { ptr, len };
 }
 
 
@@ -368,10 +416,8 @@ function _utf8AllocateAndEncode(s, realloc, memory) {
   // Compute the exact allocation size up front. Some older preview1
   // adapters only support an initial allocation, not a subsequent shrink.
   let len = 0;
-  let codepoints = 0;
   for (let i = 0; i < s.length; i++) {
     const ch = s.charCodeAt(i);
-    codepoints++;
     if (ch < 0x80) { len += 1; }
     else if (ch < 0x800) { len += 2; }
     else if (ch >= 0xd800 && ch <= 0xdbff &&
@@ -382,15 +428,62 @@ function _utf8AllocateAndEncode(s, realloc, memory) {
     } else { len += 3; }
   }
   const ptr = realloc(0, 0, 1, len);
-  const { read, written } = TEXT_ENCODER_UTF8.encodeInto(
-  s,
-  new Uint8Array(memory.buffer, ptr, len),
-  );
+  const out = new Uint8Array(memory.buffer, ptr, len);
+  let { read, written } = TEXT_ENCODER_UTF8.encodeInto(s, out);
   if (read !== s.length || written !== len) {
-    throw new Error('failed to encode whole string');
+    // An encoder may stop before the end although the allocation has
+    // room: Node.js 26.13 leaves out a final character in U+0400 to
+    // U+07FF of a string longer than 32 code units. Encode the rest
+    // here, measuring scalars the same way as the sizing loop above.
+    const failure = 'failed to encode whole string';
+    if (read >>> 0 !== read || read > s.length ||
+    written >>> 0 !== written || written > len) {
+      throw new Error(failure);
+    }
+    // Resuming inside a surrogate pair would encode its second half
+    // as a lone surrogate.
+    if (read > 0 && (s.charCodeAt(read - 1) & 0xfc00) === 0xd800 &&
+    (s.charCodeAt(read) & 0xfc00) === 0xdc00) {
+      throw new Error(failure);
+    }
+    for (let i = read; i < s.length; i++) {
+      let scalar = s.charCodeAt(i);
+      let size = 3;
+      if (scalar < 0x80) { size = 1; }
+      else if (scalar < 0x800) { size = 2; }
+      else if ((scalar & 0xf800) === 0xd800) {
+        const next = s.charCodeAt(i + 1);
+        if (scalar < 0xdc00 && (next & 0xfc00) === 0xdc00) {
+          scalar = 0x10000 + ((scalar - 0xd800) << 10) + (next - 0xdc00);
+          size = 4;
+          i++;
+        } else {
+          // A lone surrogate encodes as U+FFFD, as TextEncoder does.
+          scalar = 0xfffd;
+        }
+      }
+      if (written + size > len) { throw new Error(failure); }
+      
+      // Write the lead byte, then six bits of the scalar in each
+      // continuation byte.
+      if (size === 1) {
+        out[written++] = scalar;
+        continue;
+      }
+      if (size === 2) {
+        out[written++] = 0xc0 | (scalar >> 6);
+      } else if (size === 3) {
+        out[written++] = 0xe0 | (scalar >> 12);
+      } else {
+        out[written++] = 0xf0 | (scalar >> 18);
+        out[written++] = 0x80 | ((scalar >> 12) & 0x3f);
+      }
+      if (size > 2) { out[written++] = 0x80 | ((scalar >> 6) & 0x3f); }
+      out[written++] = 0x80 | (scalar & 0x3f);
+    }
+    if (written !== len) { throw new Error(failure); }
   }
-  const res = { ptr, len, codepoints };
-  return res;
+  return { ptr, len };
 }
 
 
@@ -402,10 +495,8 @@ async function _utf8AllocateAndEncodeAsync(s, realloc, memory) {
   // Compute the exact allocation size up front. Some older preview1
   // adapters only support an initial allocation, not a subsequent shrink.
   let len = 0;
-  let codepoints = 0;
   for (let i = 0; i < s.length; i++) {
     const ch = s.charCodeAt(i);
-    codepoints++;
     if (ch < 0x80) { len += 1; }
     else if (ch < 0x800) { len += 2; }
     else if (ch >= 0xd800 && ch <= 0xdbff &&
@@ -416,20 +507,68 @@ async function _utf8AllocateAndEncodeAsync(s, realloc, memory) {
     } else { len += 3; }
   }
   const ptr = await realloc(0, 0, 1, len);
-  const { read, written } = TEXT_ENCODER_UTF8.encodeInto(
-  s,
-  new Uint8Array(memory.buffer, ptr, len),
-  );
+  const out = new Uint8Array(memory.buffer, ptr, len);
+  let { read, written } = TEXT_ENCODER_UTF8.encodeInto(s, out);
   if (read !== s.length || written !== len) {
-    throw new Error('failed to encode whole string');
+    // An encoder may stop before the end although the allocation has
+    // room: Node.js 26.13 leaves out a final character in U+0400 to
+    // U+07FF of a string longer than 32 code units. Encode the rest
+    // here, measuring scalars the same way as the sizing loop above.
+    const failure = 'failed to encode whole string';
+    if (read >>> 0 !== read || read > s.length ||
+    written >>> 0 !== written || written > len) {
+      throw new Error(failure);
+    }
+    // Resuming inside a surrogate pair would encode its second half
+    // as a lone surrogate.
+    if (read > 0 && (s.charCodeAt(read - 1) & 0xfc00) === 0xd800 &&
+    (s.charCodeAt(read) & 0xfc00) === 0xdc00) {
+      throw new Error(failure);
+    }
+    for (let i = read; i < s.length; i++) {
+      let scalar = s.charCodeAt(i);
+      let size = 3;
+      if (scalar < 0x80) { size = 1; }
+      else if (scalar < 0x800) { size = 2; }
+      else if ((scalar & 0xf800) === 0xd800) {
+        const next = s.charCodeAt(i + 1);
+        if (scalar < 0xdc00 && (next & 0xfc00) === 0xdc00) {
+          scalar = 0x10000 + ((scalar - 0xd800) << 10) + (next - 0xdc00);
+          size = 4;
+          i++;
+        } else {
+          // A lone surrogate encodes as U+FFFD, as TextEncoder does.
+          scalar = 0xfffd;
+        }
+      }
+      if (written + size > len) { throw new Error(failure); }
+      
+      // Write the lead byte, then six bits of the scalar in each
+      // continuation byte.
+      if (size === 1) {
+        out[written++] = scalar;
+        continue;
+      }
+      if (size === 2) {
+        out[written++] = 0xc0 | (scalar >> 6);
+      } else if (size === 3) {
+        out[written++] = 0xe0 | (scalar >> 12);
+      } else {
+        out[written++] = 0xf0 | (scalar >> 18);
+        out[written++] = 0x80 | ((scalar >> 12) & 0x3f);
+      }
+      if (size > 2) { out[written++] = 0x80 | ((scalar >> 6) & 0x3f); }
+      out[written++] = 0x80 | (scalar & 0x3f);
+    }
+    if (written !== len) { throw new Error(failure); }
   }
-  const res = { ptr, len, codepoints };
-  return res;
+  return { ptr, len };
 }
 
 const T_FLAG = 1 << 30;
 const T_OWN = 2 ** 32;
 const HANDLE_INDEX_SPACES = new Map();
+const WebAssemblyRuntimeError = WebAssembly.RuntimeError;
 
 function getHandleIndexSpace(key) {
   let space = HANDLE_INDEX_SPACES.get(key);
@@ -441,7 +580,12 @@ function getHandleIndexSpace(key) {
     space = {
       next: 1,
       free: [],
-      alloc() { return this.free.length > 0 ? this.free.pop() : this.next++; },
+      alloc() {
+        if (this.free.length > 0) { return this.free.pop(); }
+        // (Canonical ABI `Table.add` traps past `Table.MAX_LENGTH`)
+        if (this.next > 2 ** 28 - 1) { throw new WebAssemblyRuntimeError('handle table full'); }
+        return this.next++;
+      },
       release(idx) { this.free.push(idx); },
     };
     HANDLE_INDEX_SPACES.set(key, space);
@@ -455,30 +599,45 @@ function rscTableCreateOwn(table, rep) {
   rep >>>= 0;
   table._createdReps.add(rep);
   const handle = getHandleIndexSpace(table._componentIdx ?? table).alloc();
-  table[handle << 1] = 0;
-  table[(handle << 1) + 1] = rep + T_OWN;
+  table[handle * 2] = 0;
+  table[handle * 2 + 1] = rep + T_OWN;
   return handle;
 }
 
+
+function rscTableGet(table, handle) {
+  const scope = table[handle * 2];
+  const val = table[handle * 2 + 1];
+  const own = val >= T_OWN;
+  const rep = own ? val - T_OWN: val;
+  // (a freed or never allocated index has no entry in this table: its
+  // index may belong to another handle kind of the instance; `handle << 1`
+  // would wrap at 2 ** 31 and alias a live entry)
+  // Zero reps are valid; freed entries are identified by the scope flag.
+  if (val === undefined || (scope & T_FLAG) !== 0) {
+    throw new WebAssemblyRuntimeError(`unknown handle index ${handle >>> 0}`);
+  }
+  return { rep, scope, own };
+}
+
 const RESOURCE_SCOPE_TASKS = new Map();
-const WebAssemblyRuntimeError = WebAssembly.RuntimeError;
 
 function rscTableRemove(table, handle) {
-  const scope = table[handle << 1];
-  const val = table[(handle << 1) + 1];
+  const scope = table[handle * 2];
+  const val = table[handle * 2 + 1];
   const own = val >= T_OWN;
   const rep = own ? val - T_OWN: val;
   // A borrowed entry can store zero without being freed.
   if (val === undefined || (scope & T_FLAG) !== 0) {
-    throw new WebAssemblyRuntimeError(`unknown handle index ${handle}`);
+    throw new WebAssemblyRuntimeError(`unknown handle index ${handle >>> 0}`);
   }
   if (own && scope !== 0) {
     throw new WebAssemblyRuntimeError('cannot remove owned resource while borrowed');
   }
   const borrowTask = own ? undefined : RESOURCE_SCOPE_TASKS.get(scope);
   // Mark the slot freed and give its index back to the instance's space.
-  table[handle << 1] = T_FLAG;
-  table[(handle << 1) + 1] = 0;
+  table[handle * 2] = T_FLAG;
+  table[handle * 2 + 1] = 0;
   getHandleIndexSpace(table._componentIdx ?? table).release(handle);
   borrowTask?.removeBorrowedHandle();
   return { rep, scope, own };
@@ -491,7 +650,7 @@ const ASYNC_TASKS_BY_COMPONENT_IDX = new Map();
 const ASYNC_CURRENT_TASK_IDS = [];
 const ASYNC_CURRENT_COMPONENT_IDXS = [];
 const STORE_TRAP = { error: null, stopped: false, resourceTables: [], stopWaiters: new Set(), disposed: new WeakSet(), onTrap: null, trapsReported: new WeakSet() };
-const STORE_ASYNC_STATE = { deadlockCheck: null, pendingHostOperations: 0, idleWaiters: new Set() };
+const STORE_ASYNC_STATE = { deadlockCheck: null, pendingHostOperations: 0, hostOperationsByComponent: null, idleWaiters: new Set(), syncCalls: [], heldResumptions: [] };
 
 function _isIdle() {
   if (STORE_TRAP.error !== null) { return true; }
@@ -507,12 +666,7 @@ function _checkIdle() {
   STORE_ASYNC_STATE.idleWaiters.clear();
   for (const resolve of waiters) { resolve(); }
 }
-
-const _debugLog = (...args) => {
-  if (!globalThis?.process?.env?.JCO_DEBUG) { return; }
-  console.debug(...args);
-};
-
+const _debugLog = (globalThis?.process?.env?.JCO_DEBUG) ? (message, ...args) => console.debug(message, ...args) : () => {};
 function clearCurrentThread(componentIdx, taskID, opts = {}) {
   _debugLog('[clearCurrentThread()] args', { componentIdx, taskID });
   
@@ -587,6 +741,10 @@ class Waitable {
   
   componentIdx() { return this.#componentIdx; }
   isInSet() { return this.#waitableSet !== null; }
+  
+  // Whether a synchronous built-in is blocked waiting on this waitable.
+  hasSyncWaiter() { return this.#hasSyncWaiter; }
+  setSyncWaiter(value) { this.#hasSyncWaiter = value; }
   
   idx() { return this.#idx; }
   setIdx(idx) {
@@ -718,62 +876,137 @@ class Waitable {
     try { STORE_TRAP.onTrap(err); } catch (e) { queueMicrotask(() => { throw e; }); }
   }
   
+  // Trap a call of a non-async-typed function that can no longer go on.
+  //
+  // In the Canonical ABI (`canon_lift`, `not ft.async_`), whenever a thread of
+  // such a call blocks or exits without switching to another thread, the call
+  // resumes a ready thread of its instance, and traps if there is none. The
+  // decision is taken where the thread blocks, so this runs as each thread
+  // within the call blocks or exits, and when the deadlock check runs.
+  //
+  // The call goes on while a thread of its instance is ready; while a stack
+  // within the call has not blocked (it is running, about to resume, or in a
+  // host call, where the host is still running on it); or while host work its
+  // instance started is pending, which may make one of its threads ready.
+  // Threads of other instances are never candidates.
+  function _checkSyncCallBlocked() {
+    if (STORE_TRAP.error !== null || STORE_TRAP.stopped) { return false; }
+    const call = STORE_ASYNC_STATE.syncCalls.at(-1);
+    if (call === undefined || call.task.isResolvedState() || call.task.isRejected()) { return false; }
+    const hostOperations = STORE_ASYNC_STATE.hostOperationsByComponent;
+    // (host work of an unknown instance may be the call's)
+    if (hostOperations?.has(call.componentIdx) || hostOperations?.has(-1)) {
+      return false;
+    }
+    for (const state of ASYNC_STATE.values()) {
+      if (state.componentIdx() === call.componentIdx && state.hasSyncCallCandidate()) { return false; }
+      if (state.hasRunningStackWithin(call)) { return false; }
+    }
+    _trapBlockedStore(call);
+    return true;
+  }
+  
+  // Trap the store because it cannot make progress, failing every unresolved
+  // task that waits. `syncCall` is the call of a non-async-typed function that
+  // blocked, when that is why the store cannot make progress.
+  function _trapBlockedStore(syncCall) {
+    const suspendedTasks = new Set();
+    for (const state of ASYNC_STATE.values()) {
+      for (const meta of state.suspendedTaskMetas()) {
+        suspendedTasks.add(meta.task);
+      }
+    }
+    
+    const unresolvedRoots = new Set();
+    for (const task of suspendedTasks) {
+      const root = task.getRootTask();
+      if (!root.isResolvedState()) { unresolvedRoots.add(root); }
+    }
+    // A task whose threads have all exited unresolved is not pending work:
+    // it can never run again. Whoever waits on it is blocked for good.
+    const exitedTasks = new Set();
+    for (const state of ASYNC_STATE.values()) {
+      for (const task of state.unresolvedExitedTasks()) {
+        exitedTasks.add(task);
+        unresolvedRoots.add(task.getRootTask());
+      }
+    }
+    
+    // With a call of a non-async-typed function in progress, nothing but
+    // its instance's threads may run until it returns, so running out of
+    // ready threads is that call blocking with none to switch to (Canonical
+    // ABI `canon_lift`), rather than a deadlock of the event loop.
+    if (syncCall !== undefined) {
+      unresolvedRoots.add(syncCall.task.getRootTask());
+    }
+    if (unresolvedRoots.size === 0) { return; }
+    
+    const err = new WebAssemblyRuntimeError(
+    syncCall === undefined
+    ? 'wasm trap: deadlock detected: event loop cannot make further progress'
+    : 'cannot block a synchronous task before returning'
+    );
+    // Which tasks were waiting, and on whose behalf. The message stays
+    // exactly what the Canonical ABI calls for, so this rides alongside
+    // it: a deadlock reported from a real program is otherwise a bare
+    // sentence, and the state that produced it is gone by the time
+    // anyone reads the failure.
+    const describeTask = (task) => ({
+      taskID: task.id(),
+      componentIdx: task.componentIdx(),
+      state: task.taskState(),
+      rootTaskID: task.getRootTask().id(),
+    });
+    err.deadlockDetail = {
+      pendingHostOperations: STORE_ASYNC_STATE.pendingHostOperations,
+      suspendedTasks: [...suspendedTasks].map(describeTask),
+      // (a task whose threads all exited unresolved is often what the
+      // others wait on)
+      exitedTasks: [...exitedTasks].map(describeTask),
+      unresolvedRootTaskIDs: [...unresolvedRoots].map((root) => root.id()),
+    };
+    STORE_TRAP.error = err;
+    for (const root of unresolvedRoots) {
+      root.setErrored(err);
+      root.reject(err);
+    }
+    // Exited tasks are rejected too: a synchronous caller waits on the
+    // callee task itself, not on its own root.
+    for (const task of [...suspendedTasks, ...exitedTasks]) {
+      if (!task.isResolvedState() && unresolvedRoots.has(task.getRootTask())) {
+        task.setErrored(err);
+        task.reject(err);
+      }
+    }
+    // A deadlock is a trap of the whole store: no instance may be entered again.
+    for (const state of ASYNC_STATE.values()) { state.markTrapped(err); }
+    for (const state of ASYNC_STATE.values()) {
+      state.abandonLockWaiters();
+      state.abandonEntrySlotWaiters();
+    }
+    for (const state of ASYNC_STATE.values()) { state.runTickLoop(); }
+  }
+  
   function _checkForDeadlock() {
     if (STORE_ASYNC_STATE.deadlockCheck !== null || STORE_TRAP.error !== null) { return; }
     STORE_ASYNC_STATE.deadlockCheck = setTimeout(() => {
       STORE_ASYNC_STATE.deadlockCheck = null;
-      if (STORE_TRAP.error !== null || STORE_ASYNC_STATE.pendingHostOperations > 0) { return; }
-      
-      const suspendedTasks = new Set();
+      if (STORE_TRAP.error !== null) { return; }
+      // A call of a non-async-typed function decides for itself whether it
+      // can go on: host work of the instances it holds back cannot help it.
+      const syncCall = STORE_ASYNC_STATE.syncCalls.at(-1);
+      if (syncCall !== undefined && !syncCall.task.isResolvedState() && !syncCall.task.isRejected()) {
+        _checkSyncCallBlocked();
+        return;
+      }
+      if (STORE_ASYNC_STATE.pendingHostOperations > 0) { return; }
       for (const state of ASYNC_STATE.values()) {
         if (state.hasPendingSchedulerWork()) {
           state.runTickLoop();
           return;
         }
-        for (const meta of state.suspendedTaskMetas()) {
-          suspendedTasks.add(meta.task);
-        }
       }
-      
-      const unresolvedRoots = new Set();
-      for (const task of suspendedTasks) {
-        const root = task.getRootTask();
-        if (!root.isResolvedState()) { unresolvedRoots.add(root); }
-      }
-      if (unresolvedRoots.size === 0) { return; }
-      
-      const err = new WebAssemblyRuntimeError('wasm trap: deadlock detected: event loop cannot make further progress');
-      // Which tasks were waiting, and on whose behalf. The message stays
-      // exactly what the Canonical ABI calls for, so this rides alongside
-      // it: a deadlock reported from a real program is otherwise a bare
-      // sentence, and the state that produced it is gone by the time
-      // anyone reads the failure.
-      err.deadlockDetail = {
-        pendingHostOperations: STORE_ASYNC_STATE.pendingHostOperations,
-        suspendedTasks: [...suspendedTasks].map((task) => ({
-          taskID: task.id(),
-          componentIdx: task.componentIdx(),
-          state: task.taskState(),
-          rootTaskID: task.getRootTask().id(),
-        })),
-        unresolvedRootTaskIDs: [...unresolvedRoots].map((root) => root.id()),
-      };
-      STORE_TRAP.error = err;
-      for (const root of unresolvedRoots) {
-        root.setErrored(err);
-        root.reject(err);
-      }
-      for (const task of suspendedTasks) {
-        if (!task.isResolvedState() && unresolvedRoots.has(task.getRootTask())) {
-          task.setErrored(err);
-          task.reject(err);
-        }
-      }
-      // A deadlock is a trap of the whole store: no instance may be entered again.
-      for (const state of ASYNC_STATE.values()) { state.markTrapped(err); }
-      for (const state of ASYNC_STATE.values()) { state.abandonLockWaiters(); }
-      for (const state of ASYNC_STATE.values()) { state.abandonAdmissionWaiters(); }
-      for (const state of ASYNC_STATE.values()) { state.runTickLoop(); }
+      _trapBlockedStore(undefined);
     }, 0);
   }
   
@@ -798,25 +1031,36 @@ class Waitable {
     
     data() { return this.#data; }
     
+    // Slot of `rep` in `#data`, or -1 if `rep` is outside the table (Canonical
+    // ABI `Table.get`, `Table.MAX_LENGTH`). `rep << 1` would wrap at 2 ** 31
+    // and alias a live entry.
+    #slot(rep) {
+      if (!Number.isInteger(rep) || rep <= 0 || rep > 2 ** 28 - 1) { return -1; }
+      const idx = rep * 2;
+      return idx < this.#data.length ? idx : -1;
+    }
+    
     insert(val) {
       if (this.#space !== null) {
         const rep = this.#space.alloc();
-        this.#data[rep << 1] = val;
-        this.#data[(rep << 1) + 1] = null;
+        this.#data[rep * 2] = val;
+        this.#data[rep * 2 + 1] = null;
         this.#size += 1;
         return rep;
       }
       _debugLog('[RepTable#insert()] args', { val, target: this.target });
       const freeIdx = this.#data[0];
       if (freeIdx === 0) {
+        // (Canonical ABI `Table.add`)
+        const rep = this.#data.length >> 1;
+        if (rep > 2 ** 28 - 1) { throw new WebAssemblyRuntimeError('handle table full'); }
         this.#data.push(val);
         this.#data.push(null);
-        const rep = (this.#data.length >> 1) - 1;
         _debugLog('[RepTable#insert()] inserted', { val, target: this.target, rep });
         this.#size += 1;
         return rep;
       }
-      const placementIdx = freeIdx << 1;
+      const placementIdx = freeIdx * 2;
       if (this.#data[placementIdx] !== RepTable.FREE) {
         throw new Error('corrupt rep table freelist: head does not point at a freed slot');
       }
@@ -832,7 +1076,8 @@ class Waitable {
       _debugLog('[RepTable#get()] args', { rep, target: this.target });
       if (rep === 0) { throw new WebAssemblyRuntimeError('invalid resource rep during get, (cannot be 0)'); }
       
-      const baseIdx = rep << 1;
+      const baseIdx = this.#slot(rep);
+      if (baseIdx < 0) { return undefined; }
       const val = this.#data[baseIdx];
       if (val === RepTable.FREE) { return undefined; }
       return val;
@@ -840,21 +1085,25 @@ class Waitable {
     
     contains(rep) {
       _debugLog('[RepTable#contains()] args', { rep, target: this.target });
-      if (rep === 0) { throw new Error('invalid resource rep during contains, (cannot be 0)'); }
+      if (rep === 0) { throw new WebAssemblyRuntimeError('invalid resource rep during contains, (cannot be 0)'); }
       
-      const baseIdx = rep << 1;
+      const baseIdx = this.#slot(rep);
+      if (baseIdx < 0) { return false; }
       const val = this.#data[baseIdx];
       return val !== RepTable.FREE && !!val;
     }
     
     remove(rep) {
       _debugLog('[RepTable#remove()] args', { rep, target: this.target });
-      if (rep === 0) { throw new Error('invalid resource rep during remove, (cannot be 0)'); }
+      if (rep === 0) { throw new WebAssemblyRuntimeError('invalid resource rep during remove, (cannot be 0)'); }
+      const baseIdx = this.#slot(rep);
+      if (baseIdx < 0) {
+        throw new WebAssemblyRuntimeError(`unknown handle index ${rep >>> 0}`);
+      }
       if (this.#space !== null) {
-        const baseIdx = rep << 1;
         const val = this.#data[baseIdx];
         if (val === undefined || val === RepTable.FREE) {
-          throw new WebAssemblyRuntimeError(`unknown handle index ${rep}`);
+          throw new WebAssemblyRuntimeError(`unknown handle index ${rep >>> 0}`);
         }
         this.#data[baseIdx] = RepTable.FREE;
         this.#data[baseIdx + 1] = null;
@@ -862,15 +1111,9 @@ class Waitable {
         this.#space.release(rep);
         return val;
       }
-      if (this.#data.length === 2) { throw new Error('invalid'); }
-      
-      const baseIdx = rep << 1;
-      if (baseIdx >= this.#data.length) {
-        throw new Error(`invalid rep [${rep}] during remove, out of range`);
-      }
       const val = this.#data[baseIdx];
       if (val === RepTable.FREE) {
-        throw new WebAssemblyRuntimeError(`double removal of rep [${rep}] (already freed)`);
+        throw new WebAssemblyRuntimeError(`double removal of rep [${rep >>> 0}] (already freed)`);
       }
       
       this.#data[baseIdx] = RepTable.FREE;
@@ -887,7 +1130,7 @@ class Waitable {
       _debugLog('[RepTable#clear()] args', { target: this.target });
       if (this.#space) {
         for (let rep = 1; rep < this.#data.length / 2; rep++) {
-          if (this.#data[(rep << 1) + 1] === null && this.#data[rep << 1] !== RepTable.FREE) {
+          if (this.#data[rep * 2 + 1] === null && this.#data[rep * 2] !== RepTable.FREE) {
             this.#space.release(rep);
           }
         }
@@ -911,16 +1154,21 @@ class Waitable {
     
     #componentIdx;
     #callingAsyncImport = false;
-    #syncImportWait = promiseWithResolvers();
+    #syncImportWait;
     #lockHolderTaskID = null;
     #lockWaiters = [];
-    #admissionQueue = [];
+    #numWaitingToEnter = 0;
+    #enteringTaskID = null;
+    #entrySlotWaiters = [];
+    #entrySlotOfferedTo = null;
     #lockHandoffScheduled = false;
     #pendingTaskStarts = 0;
     #parkedTasks = new Map();
     // Suspended threads, oldest first (a Map iterates in insertion
     // order, so no separate queue is kept for them).
     #suspendedThreadsByRef = new Map();
+    // Tasks whose threads all exited before they resolved.
+    #unresolvedExits = new Set();
     #errored = null;
     #trapped = false;
     #trapError = null;
@@ -961,7 +1209,7 @@ class Waitable {
       return () => clearTimeout(handle);
     }
     
-    #onExclusiveReleaseHandlers = [];
+    #onExclusiveReleaseHandlers;
     
     #mayLeave = true;
     
@@ -1045,12 +1293,12 @@ class Waitable {
     
     #notifySyncImportEnd() {
       const existing = this.#syncImportWait;
-      this.#syncImportWait = promiseWithResolvers();
-      existing.resolve();
+      this.#syncImportWait = undefined;
+      existing?.resolve();
     }
     
     async waitForSyncImportCallEnd() {
-      await this.#syncImportWait.promise;
+      await (this.#syncImportWait ??= promiseWithResolvers()).promise;
     }
     
     setBackpressure(v) {
@@ -1069,7 +1317,7 @@ class Waitable {
       }
       const newValue = this.getBackpressure() + 1;
       if (newValue >= 2**16) {
-        throw new Error(`invalid new backpressure value [${newValue}], overflow`);
+        throw new WebAssemblyRuntimeError('backpressure counter overflow');
       }
       return this.setBackpressure(newValue);
     }
@@ -1145,13 +1393,13 @@ class Waitable {
       }
     }
     
-    // The per-slice mutual-exclusion lock for guest execution in this
-    // component instance. Guest slices (callback invocations and
+    // The per-turn mutual-exclusion lock for guest execution in this
+    // component instance. Guest turns (callback invocations and
     // sync-lifted bodies) must be atomic per component even across the
     // JSPI suspensions jco introduces for host imports: wit-bindgen's
     // executors publish per-task state in single linear-memory cells
     // (the wasip3-task pointer, context-local storage discipline) that
-    // an interleaved slice of the same component corrupts
+    // an interleaved turn of the same component corrupts
     //
     // The lock is *owned*: acquisition records the holder task and
     // release is a no-op for anyone else, so a task exiting can no
@@ -1205,35 +1453,75 @@ class Waitable {
       });
     }
     
-    // Release every queued entry without granting ownership, so that
-    // calls waiting to enter a trapped store fail instead of hanging.
-    // FIFO admission of tasks entering this instance (Canonical ABI
-    // `inst.pending`): a task enters only after every task that asked to
-    // enter before it has entered or given up, so calls enter in the order
-    // they were made, whatever each waits for on the way.
-    takeAdmissionTicket(taskID) {
-      const ticket = { taskID, ...promiseWithResolvers() };
-      this.#admissionQueue.push(ticket);
-      return ticket;
-    }
-    hasPendingAdmissions() { return this.#admissionQueue.length > 0; }
-    waitForAdmissionTurn(ticket) {
-      if (this.#admissionQueue[0] === ticket) { return; }
-      return ticket.promise;
-    }
-    releaseAdmissionTicket(ticket) {
-      const idx = this.#admissionQueue.indexOf(ticket);
-      if (idx === -1) { return; }
-      this.#admissionQueue.splice(idx, 1);
-      if (idx === 0 && this.#admissionQueue.length > 0) {
-        this.#admissionQueue[0].resolve();
+    // Canonical ABI `num_waiting_to_enter` (`Task.enter_implicit_thread`):
+    // while any task waits to enter this instance, a new entry waits at
+    // least once, then only for its own condition. A task that may enter
+    // is never held behind one that may not.
+    numWaitingToEnter() { return this.#numWaitingToEnter; }
+    addWaitingToEnter() { this.#numWaitingToEnter++; }
+    removeWaitingToEnter() {
+      if (this.#numWaitingToEnter === 0) {
+        throw new Error('unexpectedly negative number of tasks waiting to enter');
       }
+      this.#numWaitingToEnter--;
     }
-    // Release every queued entry (the instance trapped): each then fails
-    // in `enter()` instead of waiting forever.
-    abandonAdmissionWaiters() {
-      const tickets = this.#admissionQueue.splice(0);
-      for (const ticket of tickets) { ticket.resolve(); }
+    
+    // The Canonical ABI runs an entered task until it first returns or
+    // blocks before anything else enters. A task entered through `enter()`
+    // runs only once that resolves, so it holds this slot until its first
+    // turn ends, and later entries observe that turn's effects (e.g.
+    // backpressure it set).
+    hasEnteringTask() { return this.#enteringTaskID !== null; }
+    // Whether the slot keeps the given task from entering: another task
+    // holds it, or other tasks wait for it ahead of this one.
+    entrySlotBusy(taskID) {
+      if (this.#enteringTaskID !== null) { return true; }
+      if (this.#entrySlotOfferedTo !== null) { return this.#entrySlotOfferedTo !== taskID; }
+      return this.#entrySlotWaiters.length > 0;
+    }
+    // In the Canonical ABI, a call whose entry finds the slot held would
+    // run after that entry's initial invocation, before any other thread of the
+    // instance. Tasks waiting only for the slot therefore get it in
+    // arrival order as soon as it is free, without going through the
+    // scheduler, which could resume other threads of the instance first.
+    // The returned promise resolves once the slot is offered to the task, which
+    // then enters (`beginEntry`) or passes the slot on (`passEntrySlot`).
+    waitForEntrySlot(taskID) {
+      return new Promise((resolve) => { this.#entrySlotWaiters.push({ taskID, resolve }); });
+    }
+    passEntrySlot(taskID) {
+      if (this.#entrySlotOfferedTo !== taskID) { return false; }
+      this.#entrySlotOfferedTo = null;
+      this.#handOffEntrySlot();
+      return true;
+    }
+    #handOffEntrySlot() {
+      if (this.#enteringTaskID !== null || this.#entrySlotOfferedTo !== null) { return; }
+      const next = this.#entrySlotWaiters.shift();
+      if (!next) {
+        // Tasks waiting to enter through the scheduler may enter now.
+        if (this.#suspendedThreadsByRef.size > 0) { this.runTickLoop(); }
+        return;
+      }
+      this.#entrySlotOfferedTo = next.taskID;
+      next.resolve();
+    }
+    abandonEntrySlotWaiters() {
+      this.#entrySlotOfferedTo = null;
+      for (const waiter of this.#entrySlotWaiters.splice(0)) { waiter.resolve(); }
+    }
+    beginEntry(taskID) {
+      if (this.#enteringTaskID !== null) {
+        throw new Error(`task [${taskID}] cannot enter component [${this.#componentIdx}] while task [${this.#enteringTaskID}] is entering`);
+      }
+      if (this.#entrySlotOfferedTo === taskID) { this.#entrySlotOfferedTo = null; }
+      this.#enteringTaskID = taskID;
+    }
+    endEntry(taskID) {
+      if (this.#enteringTaskID !== taskID) { return false; }
+      this.#enteringTaskID = null;
+      this.#handOffEntrySlot();
+      return true;
     }
     
     abandonLockWaiters() {
@@ -1270,7 +1558,7 @@ class Waitable {
       }
       
       // Make the release observable before handing the lock to the next
-      // asynchronous guest slice.
+      // asynchronous guest turn.
       //
       // Release handlers may expose a lifted value whose consumer immediately
       // performs a synchronous call on the same component; that call must run
@@ -1278,15 +1566,24 @@ class Waitable {
       // lock-free fallback code.
       this.#lockHolderTaskID = null;
       
-      this.#onExclusiveReleaseHandlers = this.#onExclusiveReleaseHandlers.filter(v => !!v);
-      for (const [idx, f] of this.#onExclusiveReleaseHandlers.entries()) {
-        try {
-          this.#onExclusiveReleaseHandlers[idx] = null;
-          f();
-        } catch (err) {
-          _debugLog("error while executing handler for next exclusive release", err);
-          throw err;
+      // Ordinary synchronous exits have no callbacks. When a handler releases the lock
+      // reentrantly, both releases drain the same FIFO. Advance the shared cursor before
+      // calling the handler so it runs once, even if it reenters or throws.
+      const handlers = this.#onExclusiveReleaseHandlers;
+      if (handlers?.callbacks.length) {
+        while (handlers.next < handlers.callbacks.length) {
+          const index = handlers.next++;
+          const fn = handlers.callbacks[index];
+          handlers.callbacks[index] = undefined;
+          try {
+            fn();
+          } catch (err) {
+            _debugLog("error while executing handler for next exclusive release", err);
+            throw err;
+          }
         }
+        handlers.callbacks.length = 0;
+        handlers.next = 0;
       }
       this.#scheduleLockHandoff();
       return true;
@@ -1313,7 +1610,8 @@ class Waitable {
     
     onNextExclusiveRelease(fn) {
       _debugLog('[ComponentAsyncState#()onNextExclusiveRelease] registering');
-      this.#onExclusiveReleaseHandlers.push(fn);
+      const handlers = (this.#onExclusiveReleaseHandlers ??= { callbacks: [], next: 0 });
+      handlers.callbacks.push(fn);
     }
     
     async waitForExclusiveRelease() {
@@ -1331,7 +1629,7 @@ class Waitable {
     
     suspendTask(args) {
       const { task, ...opts } = args;
-      task.endFirstSlice();
+      task.endInitialInvocationOnBlock();
       return this.suspendThread({ thread: task.defaultThread(), ...opts });
     }
     
@@ -1359,6 +1657,28 @@ class Waitable {
       }
     }
     
+    // Record a task whose last thread exited before it resolved. Nothing
+    // can resolve it any more, so let the deadlock detector account for
+    // whoever waits on it.
+    noteUnresolvedExit(task) {
+      this.#unresolvedExits.add(task);
+      _checkForDeadlock();
+    }
+    
+    // Tasks whose threads all exited unresolved while their root task is
+    // still unresolved. Tasks under a resolved root are forgotten: no
+    // caller can be blocked on them any more.
+    *unresolvedExitedTasks() {
+      for (const task of this.#unresolvedExits) {
+        const root = task.getRootTask();
+        if (root.isResolvedState() || root.isRejected()) {
+          this.#unresolvedExits.delete(task);
+        } else {
+          yield task;
+        }
+      }
+    }
+    
     #removeSuspendedThreadMeta(thread) {
       const meta = this.#suspendedThreadsByRef.get(thread);
       this.#suspendedThreadsByRef.delete(thread);
@@ -1366,7 +1686,7 @@ class Waitable {
     }
     
     suspendThread(args) {
-      const { thread, readyFn, cancellable, onResume, suspended = false } = args;
+      const { thread, readyFn, cancellable, onResume, suspended = false, switching = false } = args;
       _debugLog('[ComponentAsyncState#suspendThread()]', {
         threadID: thread.id(),
         taskID: thread.taskID(),
@@ -1400,6 +1720,10 @@ class Waitable {
       
       this.runTickLoop();
       _checkForDeadlock();
+      // A thread blocking returns control to a sync call in progress,
+      // which goes on only if it can (Canonical ABI `canon_lift`). A
+      // thread switching straight to another one does not.
+      if (!switching) { this.checkSyncCallBlocked(); }
       
       return promise;
     }
@@ -1424,9 +1748,12 @@ class Waitable {
       return this.#suspendedThreadsByRef.get(thread)?.suspended ?? false;
     }
     
+    // Readiness as `thread.{suspend,yield}-then-promote` sees it: the same
+    // condition the scheduler uses, including the exclusive lock (Canonical
+    // ABI `Thread.ready`, whose callback readiness waits for the lock).
     isThreadReady(thread) {
       const meta = this.#suspendedThreadsByRef.get(thread);
-      return !!meta && !meta.suspended && (meta.thread.isRejected() || meta.readyFn());
+      return !!meta && !meta.suspended && this.suspendedThreadReady(thread);
     }
     
     suspendedThreadReady(thread) {
@@ -1437,6 +1764,9 @@ class Waitable {
       }
       if (this.isTrapped() || meta.thread.isRejected()) { return true; }
       if (!meta.readyFn()) { return false; }
+      // Only the implicit thread of a task that takes the exclusive lock
+      // waits for it; threads made by `thread.new-indirect` never do.
+      if (!meta.thread.isImplicit()) { return true; }
       const task = meta.thread.task();
       return !task.needsExclusiveLock()
       || !this.isExclusivelyLocked()
@@ -1449,17 +1779,142 @@ class Waitable {
     hasPendingSchedulerWork() {
       if (this.#pendingTaskStarts > 0) { return true; }
       if (this.#lockHandoffScheduled) { return true; }
+      if (this.#heldBySyncCall()) { return false; }
       for (const meta of this.#suspendedThreadsByRef.values()) {
         if (this.suspendedThreadReady(meta.thread)) { return true; }
       }
       return false;
     }
     
+    // A thread of this instance that a sync call into it may resume: a
+    // ready thread of an entered task (Canonical ABI `canon_lift` picks
+    // among the ready threads of `inst.threads`, which a task joins as it
+    // enters). The thread of a task still waiting to enter is no candidate.
+    hasSyncCallCandidate() {
+      for (const thread of this.#suspendedThreadsByRef.keys()) {
+        if (!thread.hasIndex()) { continue; }
+        if (this.suspendedThreadReady(thread)) { return true; }
+      }
+      return false;
+    }
+    
+    // Whether a stack of this instance within the sync call has not
+    // blocked: it runs, is about to resume, or is in a host call. Such a
+    // stack is still running in the Canonical ABI, so the call has not yet
+    // reached the point where it decides whether to trap.
+    hasRunningStackWithin(call) {
+      // A task start or lock handoff in flight runs guest code next.
+      if (this.#pendingTaskStarts > 0 || this.#lockHandoffScheduled) { return true; }
+      const data = this.threads.data();
+      for (let i = 2; i < data.length; i += 2) {
+        const thread = data[i];
+        if (thread === null || typeof thread !== 'object') { continue; }
+        if (this.#suspendedThreadsByRef.has(thread)) { continue; }
+        if (!ComponentAsyncState.#isWithinSyncCall(thread.task(), call)) { continue; }
+        const callee = thread.awaitedCallee();
+        if (callee !== null && !this.#calleeLetsCallerRun(callee)) { continue; }
+        return true;
+      }
+      return false;
+    }
+    
+    // Whether a thread that waits on a callee through a synchronous
+    // lowering is about to resume or runs the callee's code. Once the
+    // callee has entered, its own threads tell whether it still runs. A
+    // callee that waits to enter through the scheduler is blocked.
+    #calleeLetsCallerRun(callee) {
+      if (callee.isResolvedState() || callee.isRejected()) { return true; }
+      if (callee.hasEntered()) { return false; }
+      const state = ASYNC_STATE.get(callee.componentIdx());
+      return state === undefined || !state.isTaskSuspended(callee.id());
+    }
+    
+    checkSyncCallBlocked() {
+      return _checkSyncCallBlocked();
+    }
+    
+    // Calls of non-async-typed functions (Canonical ABI `canon_lift` with
+    // `not ft.async_`) are tracked store-wide, innermost last. Until such a
+    // call's task resolves, the spec resumes only ready threads of the
+    // callee's instance, and traps if there are none; nothing else in the
+    // store runs.
+    beginSyncCall(task) {
+      STORE_ASYNC_STATE.syncCalls.push({ componentIdx: this.#componentIdx, task });
+    }
+    
+    endSyncCall(task) {
+      const syncCalls = STORE_ASYNC_STATE.syncCalls;
+      const idx = syncCalls.findIndex((call) => call.task === task);
+      if (idx === -1) { return; }
+      syncCalls.splice(idx, 1);
+      // Stacks held back by the call resume in the order their promises
+      // settled, unless another sync call still holds them back.
+      const top = syncCalls.at(-1);
+      const held = STORE_ASYNC_STATE.heldResumptions;
+      for (let i = 0; i < held.length; ) {
+        const { task: heldTask, resume } = held[i];
+        if (top !== undefined && !ComponentAsyncState.#isWithinSyncCall(heldTask, top)) {
+          i++;
+          continue;
+        }
+        held.splice(i, 1);
+        resume();
+      }
+      // Instances held back by the call may run again.
+      for (const state of ASYNC_STATE.values()) {
+        if (state.hasPendingSchedulerWork()) { state.runTickLoop(); }
+      }
+    }
+    
+    // Whether a task runs on behalf of a sync call: it belongs to the call's
+    // instance, or the call waits on it through synchronous lowerings (its
+    // stack is part of the call's stack).
+    static #isWithinSyncCall(task, call) {
+      let current = task;
+      for (;;) {
+        if (current === call.task || current.componentIdx() === call.componentIdx) { return true; }
+        const subtask = current.getParentSubtask();
+        if (!subtask || subtask.isAsync) { return false; }
+        current = subtask.getParentTask();
+      }
+    }
+    
+    // Resume a stack of this instance that waited on a promise of the
+    // host. While a sync call into another instance is in progress, only
+    // that instance runs (Canonical ABI `canon_lift`, `not ft.async_`):
+    // the stack resumes once the call has returned.
+    resumeWhenNotHeld(task, resume) {
+      const call = STORE_ASYNC_STATE.syncCalls.at(-1);
+      if (call === undefined || task === null || task === undefined
+      || ComponentAsyncState.#isWithinSyncCall(task, call)) {
+        resume();
+        return;
+      }
+      STORE_ASYNC_STATE.heldResumptions.push({ task, resume });
+    }
+    
+    // Whether a call of a non-async-typed function into another instance
+    // is in progress, so that this instance's threads may not be resumed.
+    #heldBySyncCall() {
+      const top = STORE_ASYNC_STATE.syncCalls.at(-1);
+      return top !== undefined && top.componentIdx !== this.#componentIdx;
+    }
+    
     stop() {
       this.#tickLoop?.();
       this.#tickLoop = null;
       this.abandonLockWaiters();
-      this.abandonAdmissionWaiters();
+      this.abandonEntrySlotWaiters();
+      // Stacks held back by a sync call resume too, to observe the stop.
+      const held = STORE_ASYNC_STATE.heldResumptions;
+      for (let i = 0; i < held.length; ) {
+        if (held[i].task.componentIdx() !== this.#componentIdx) {
+          i++;
+          continue;
+        }
+        const [{ resume }] = held.splice(i, 1);
+        resume();
+      }
       for (const thread of [...this.#suspendedThreadsByRef.keys()]) {
         this.resumeThread(thread);
       }
@@ -1475,9 +1930,13 @@ class Waitable {
           return;
         }
         if (result === ComponentAsyncState.TickResult.IDLE) {
+          // This also runs while a synchronous call into another
+          // instance holds this one back: the loop keeps polling, so
+          // that it notices readiness and takes part in the store-wide
+          // idle check both during the call and after it ends.
           _checkForDeadlock();
         }
-        // Let resumed microtasks drain before the next slice;
+        // Let resumed microtasks drain before the next turn;
         // otherwise poll at the idle cadence.
         this.#tickLoop = result === ComponentAsyncState.TickResult.RESUMED
         ? ComponentAsyncState.#onNextMacrotask(run)
@@ -1489,6 +1948,7 @@ class Waitable {
     tick() {
       // (resuming returns immediately below, so the map is never
       // mutated while this loop is still iterating it)
+      const held = this.#heldBySyncCall();
       for (const [thread, meta] of this.#suspendedThreadsByRef) {
         if (!meta || !meta.readyFn) {
           throw new Error(`missing/invalid thread meta despite thread [${thread.id()}] being present`);
@@ -1500,7 +1960,7 @@ class Waitable {
           return ComponentAsyncState.TickResult.RESUMED;
         }
         
-        if (!this.suspendedThreadReady(thread)) { continue; }
+        if (held || !this.suspendedThreadReady(thread)) { continue; }
         
         _debugLog('[ComponentAsyncState#tick()] resuming thread via tick', {
           threadID: thread.id(),
@@ -1629,7 +2089,7 @@ class Waitable {
     target;
     isAsync;
     isManualAsync;
-    // One execution slice awaited by the conditional cancel trampoline.
+    // One execution turn awaited by the conditional cancel trampoline.
     cancelProgress = null;
     
     constructor(args) {
@@ -1812,7 +2272,7 @@ class Waitable {
       // Starting a nested operation is a task execution boundary.
       // In particular, a cancellation handler may synchronously
       // enter an import which then suspends in the host.  Wake a
-      // supertask that is driving one cancellation slice so an
+      // supertask that is driving one cancellation turn so an
       // async `subtask.cancel` can report BLOCKED without waiting
       // for that nested operation to finish.
       this.#parentTask.notifyProgress();
@@ -2133,24 +2593,6 @@ class Waitable {
     getOrCreateAsyncState(componentIdx).markTrapped(err);
     return err;
   }
-  const CURRENT_TASK_META = {};
-  
-  function _recordTrap(componentIdx, err, convertsRangeErrors = false) {
-    // A built-in reading or writing guest memory past its end fails with a
-    // DataView RangeError: that is the Canonical ABI's out-of-bounds trap.
-    if (convertsRangeErrors && err instanceof RangeError) {
-      err = new WebAssemblyRuntimeError('out of bounds memory access');
-    }
-    if (err instanceof WebAssemblyRuntimeError) {
-      // (a trampoline without a static instance records against the
-      // component whose guest code is running)
-      const idx = componentIdx ?? CURRENT_TASK_META.current?.componentIdx;
-      if (idx !== undefined && idx !== null) {
-        getOrCreateAsyncState(idx).markTrapped(err);
-      }
-    }
-    return err;
-  }
   const ASYNC_DETERMINISM = 'random';
   const _coinFlip = () => { return Math.random() > 0.5; };
   
@@ -2163,6 +2605,7 @@ class Waitable {
     FUTURE_WRITE: 5,
     TASK_CANCELLED: 6,
   };
+  const CURRENT_TASK_META = {};
   
   function _getGlobalCurrentThreadMeta(componentIdx) {
     const v = componentIdx === undefined || componentIdx === null
@@ -2305,6 +2748,9 @@ class Waitable {
     
     #memoryIdx = null;
     #memory = null;
+    // The memory named by the task's lift, which a memory named by
+    // `task.return` must be: null if the lift names none, undefined if unknown.
+    #liftMemory = undefined;
     
     #callbackFn = null;
     #callbackFnName = null;
@@ -2313,8 +2759,9 @@ class Waitable {
     
     #getCalleeParamsFn = null;
     #calleeIsAsync = null;
-    #admissionTicket = null;
+    #holdsEntrySlot = false;
     #funcTypeIsAsync = false;
+    #syncCall = false;
     #returnResultTypeIdx = null;
     
     #stringEncoding = null;
@@ -2366,10 +2813,10 @@ class Waitable {
       this.#isManualAsync = opts?.isManualAsync ?? false;
       this.#preserveFutureResult = opts?.preserveFutureResult ?? false;
       this.#entryFnName = opts.entryFnName;
-      // Tasks that execute guest slices (export calls, fused
+      // Tasks that execute guest turns (export calls, fused
       // callees) default to true; import-handler tasks pass false
       // explicitly (they run host code nested inside the caller's
-      // already-locked slice).
+      // already-locked turn).
       this.#callingWasmExport = opts?.callingWasmExport !== false;
       
       const {
@@ -2409,8 +2856,8 @@ class Waitable {
         if (!this.#isAsync && !this.#isManualAsync) { return; }
         this.#completionValue = results;
         this.#completionReady = true;
-        // Publish after the current guest slice returns, so a trap
-        // in that slice can still reject the call. Do not wait for
+        // Publish after the current guest turn returns, so a trap
+        // in that turn can still reject the call. Do not wait for
         // task exit: detached work may require further host calls
         // or consumption of a returned resource's stream.
       });
@@ -2483,7 +2930,7 @@ class Waitable {
         throw new WebAssemblyRuntimeError('borrow handles still remain at the end of the call');
       }
       for (const { table, handle } of this.#resourceLenders) {
-        const idx = handle << 1;
+        const idx = handle * 2;
         const lendCount = table[idx];
         if (!Number.isInteger(lendCount) || lendCount <= 0 || lendCount >= 2**30) {
           throw new Error('invalid resource lender state at scope exit');
@@ -2526,10 +2973,15 @@ class Waitable {
     }
     
     getReturnMemory() { return this.#memory; }
+    // The string encoding of the lift, which `task.return` must match (null if unknown).
+    getReturnStringEncoding() { return this.#stringEncoding ?? null; }
     setReturnMemory(m) {
       if (m === null) { return; }
       this.#memory = m;
     }
+    
+    getLiftMemory() { return this.#liftMemory; }
+    setLiftMemory(m) { this.#liftMemory = m; }
     
     setReturnLowerFns(fns) { this.#returnLowerFns = fns; }
     getReturnLowerFns() { return this.#returnLowerFns; }
@@ -2551,11 +3003,10 @@ class Waitable {
     
     // Registers a newly-created thread as belonging to this task
     // and assigns it its real, *component-instance-scoped* id
-    // (`Task.register_thread` in the canonical ABI) -- threads
-    // are addressed instance-wide (not per-task) so that a
+    // -- threads are addressed instance-wide (not per-task) so that a
     // thread of one task can target a thread of another, e.g.
     // via `thread.resume-later`.
-    addThread(thread) {
+    addThread(thread, opts) {
       // Host (-1) tasks model host-side import handling: there is no
       // component instance behind them, so no instance thread table to
       // register with (and none may be materialised on their behalf).
@@ -2564,29 +3015,47 @@ class Waitable {
         this.#threads.push(thread);
         return thread;
       }
-      const cstate = getOrCreateAsyncState(this.#componentIdx);
-      thread.setId(cstate.threads.insert(thread));
       this.#threads.push(thread);
+      if (!opts?.indexOnEntry) {
+        const cstate = getOrCreateAsyncState(this.#componentIdx);
+        thread.setId(cstate.threads.insert(thread));
+      }
       return thread;
     }
     
-    #checkThreadExit() {
-      if (this.#threads.length === 1 && !this.isResolvedState() && !this.isRejected()) {
-        const err = new WebAssemblyRuntimeError(`(component [${this.#componentIdx}]) task [${this.#id}] exited without resolution`);
-        throw this.#componentIdx === -1 ? err : _recordTrap(this.#componentIdx, err);
-      }
+    // Canonical ABI `Task.enter_implicit_thread`: the implicit thread gets
+    // its index in the instance's thread table once the task enters,
+    // after any wait for backpressure or the exclusive lock, so a task
+    // that is still waiting holds no index.
+    #indexImplicitThread() {
+      const thread = this.defaultThread();
+      if (this.#componentIdx === -1 || !thread || thread.hasIndex()) { return; }
+      const cstate = getOrCreateAsyncState(this.#componentIdx);
+      thread.setId(cstate.threads.insert(thread));
     }
     
-    // Unregisters a thread that has finished running
-    // (`Task.unregister_thread`), freeing its instance-scoped id.
+    // Unregisters a thread that has finished running, freeing its
+    // instance-scoped id.
     removeThread(thread) {
-      this.#checkThreadExit();
       this.settleCompletion();
-      if (this.#componentIdx !== -1) {
-        const cstate = getOrCreateAsyncState(this.#componentIdx);
-        cstate.threads.remove(thread.id());
-      }
+      const cstate = this.#componentIdx === -1
+      ? null
+      : getOrCreateAsyncState(this.#componentIdx);
+      // A task that never entered holds no index to release.
+      if (cstate && thread.hasIndex()) { cstate.threads.remove(thread.id()); }
       this.#threads = this.#threads.filter(t => t !== thread);
+      
+      // The last thread of a task may exit before the task resolves. That
+      // is not a trap (Canonical ABI `Task.exit_implicit_thread`,
+      // component-model#767): the task stays unresolved for good, and only
+      // a caller that waits on it is affected.
+      if (cstate && this.#threads.length === 0 && !this.isResolvedState() && !this.isRejected()) {
+        cstate.noteUnresolvedExit(this);
+      }
+      // A thread exiting returns control to a sync call in progress,
+      // which goes on only if it can (Canonical ABI `canon_lift`).
+      cstate?.checkSyncCallBlocked();
+      
       if (this.#exited && this.#threads.length === 0) {
         clearCurrentThread(this.#componentIdx, this.#id);
       }
@@ -2651,13 +3120,35 @@ class Waitable {
       return this.#getCalleeParamsFn();
     }
     
-    // Legacy manually-async exports are sync-typed in the component
-    // but use JSPI precisely so their guest stack may suspend.
-    // Canonical ABI: only sync-typed callees may not block (`canon_lift`);
-    // an async-lifted callee may, even when called through a sync lowering.
+    // Whether this task's stack can suspend at all. Legacy manually-async
+    // exports are sync-typed in the component but use JSPI precisely so
+    // their guest stack may suspend. A sync-typed task whose stack can
+    // suspend decides whether it may block when it blocks: it traps only
+    // if none of its instance's threads is ready (see `beginSyncCall`).
     mayBlock() { return this.isAsync() || this.isManualAsync() || this.isResolvedState() || this.#funcTypeIsAsync }
     // (an async-typed function may block however it was lifted)
     setFuncTypeIsAsync(v) { this.#funcTypeIsAsync = v; }
+    
+    // Record that this task is a call of a non-async-typed guest function,
+    // in progress until the task resolves. Until then, only threads of its
+    // instance are scheduled, and a block with none of them ready traps
+    // (Canonical ABI `canon_lift`).
+    beginSyncCall() {
+      if (this.#syncCall || this.#funcTypeIsAsync || this.#componentIdx === -1 || this.isResolvedState()) {
+        return;
+      }
+      this.#syncCall = true;
+      getOrCreateAsyncState(this.#componentIdx).beginSyncCall(this);
+    }
+    // Tasks entered for host-side import handling are not guest calls.
+    #beginGuestSyncCall() {
+      if (this.#callingWasmExport) { this.beginSyncCall(); }
+    }
+    #endSyncCall() {
+      if (!this.#syncCall) { return; }
+      this.#syncCall = false;
+      getOrCreateAsyncState(this.#componentIdx).endSyncCall(this);
+    }
     // The interned result type of the task's function (checked by `task.return`)
     setReturnResultTypeIdx(v) { this.#returnResultTypeIdx = v; }
     returnResultTypeIdx() { return this.#returnResultTypeIdx; }
@@ -2687,7 +3178,7 @@ class Waitable {
           cstate.exclusiveLock(this.#id);
         } else {
           // A host-called sync export arriving while another
-          // task's slice holds the lock: synchronous entry
+          // task's turn holds the lock: synchronous entry
           // cannot wait, and historically this entry silently
           // stole the hold. Run without the lock instead --
           // the holder's bookkeeping stays intact and its
@@ -2699,6 +3190,8 @@ class Waitable {
           });
         }
       }
+      this.#indexImplicitThread();
+      this.#beginGuestSyncCall();
       return true;
     }
     
@@ -2713,17 +3206,16 @@ class Waitable {
       }
       
       const cstate = getOrCreateAsyncState(this.#componentIdx);
-      if (this.isSync()) {
+      if (!this.#isAsyncEntry()) {
         this.#entered = true;
+        this.#indexImplicitThread();
+        this.#beginGuestSyncCall();
         return true;
       }
-      if (cstate.hasBackpressure()) { return null; }
-      // Entries already queued for this instance go first.
-      if (cstate.hasPendingAdmissions()) { return null; }
-      if (this.needsExclusiveLock()) {
-        if (cstate.isExclusivelyLocked()) { return null; }
-        cstate.exclusiveLock(this.#id);
-      }
+      // Canonical ABI `Task.enter_implicit_thread`: while other tasks
+      // wait to enter, a new entry waits at least once as well.
+      if (cstate.numWaitingToEnter() > 0 || !this.#mayEnter(cstate)) { return null; }
+      if (this.needsExclusiveLock()) { cstate.exclusiveLock(this.#id); }
       
       if (this.deliverPendingCancel({ cancellable: true })) {
         cstate.exclusiveRelease(this.#id);
@@ -2732,6 +3224,8 @@ class Waitable {
       }
       
       this.#entered = true;
+      this.#indexImplicitThread();
+      this.#beginGuestSyncCall();
       return true;
     }
     
@@ -2791,94 +3285,120 @@ class Waitable {
       // NOTE: concurrent task lifetimes within one component instance are
       // permitted by the Component Model: entry is governed by the
       // backpressure and exclusive-lock checks below (the lock is held per
-      // execution slice, not for the task's lifetime).
+      // execution turn, not for the task's lifetime).
       //
       // Serializing entire task lifetimes here (the former "execution slot" queue)
       // deadlocks pipelines where a parked long-lived task's progress depends on a
       // later entry into the same component.
       
-      // If a task is synchronous then we can avoid component-relevant
-      // tracking and immediately enter.
-      if (this.isSync()) {
+      // Calls to sync-typed functions are not subject to backpressure or
+      // the exclusive lock, and enter immediately.
+      if (!this.#isAsyncEntry()) {
         this.#entered = true;
-        
-        // TODO(breaking): remove once manually-specifying async fns is removed
-        // It is currently possible for an actually sync export to be specified
-        // as async via JSPI
-        if (this.#isManualAsync) {
-          if (this.needsExclusiveLock()) { await cstate.acquireExclusiveLock(this.#id); }
-        }
-        
+        this.#indexImplicitThread();
+        this.#beginGuestSyncCall();
         return this.#entered;
       }
       
-      // Enter in the order the calls were made: queue behind every
-      // earlier entry into this instance, whatever it waits for.
-      const ticket = cstate.takeAdmissionTicket(this.#id);
-      this.#admissionTicket = ticket;
       let entered = false;
       try {
-        entered = await this.#enterQueued(cstate, ticket);
+        entered = await this.#enterImplicitThread(cstate);
         return entered;
       } finally {
-        // An entered task keeps the slot until its first slice ends
-        // (`endFirstSlice`): the next call is admitted once this one
-        // returned, blocked or trapped, as `Store.invoke` runs a call.
-        if (!entered) { this.endFirstSlice(); }
+        if (!entered) { this.endInitialInvocation(); }
       }
     }
     
-    // The first slice of this task ended (it returned, blocked or trapped):
+    // The initial invocation of this task ended (it returned, blocked or trapped):
     // the next entry into the instance may be admitted (Canonical ABI
     // `Store.invoke` runs a call until it first blocks or returns).
-    endFirstSlice() {
-      const ticket = this.#admissionTicket;
-      if (ticket === null) { return; }
-      this.#admissionTicket = null;
-      getOrCreateAsyncState(this.#componentIdx).releaseAdmissionTicket(ticket);
+    endInitialInvocation() {
+      if (!this.#holdsEntrySlot) { return; }
+      this.#holdsEntrySlot = false;
+      getOrCreateAsyncState(this.#componentIdx).endEntry(this.#id);
     }
     
-    async #enterQueued(cstate, ticket) {
-      await cstate.waitForAdmissionTurn(ticket);
-      // Cancelled before it started while it was queued: the task was
-      // retired already and must not park in a wait as a dead entry.
+    // The task's thread blocked: its initial invocation is over, and so is the
+    // initial invocation of each caller that waits on it through a synchronous
+    // lowering, since that caller's thread blocks with it (Canonical ABI
+    // `canon_lower`, whose synchronous caller waits once the callee's
+    // thread has blocked).
+    endInitialInvocationOnBlock() {
+      let task = this;
+      for (;;) {
+        task.endInitialInvocation();
+        const subtask = task.getParentSubtask();
+        if (subtask === null || subtask === undefined || subtask.isAsync) { return; }
+        task = subtask.getParentTask();
+      }
+    }
+    
+    // Whether entry into this task's instance is subject to backpressure
+    // and, when the task needs it, the exclusive lock. In the Canonical ABI
+    // (`Task.enter_implicit_thread`) that is decided by the callee's
+    // function type alone, not by how the caller lowered the call.
+    #isAsyncEntry() {
+      return this.#componentIdx !== -1 && this.#callingWasmExport && this.#funcTypeIsAsync;
+    }
+    
+    // The condition an entering task waits for (Canonical ABI
+    // `has_backpressure`), plus jco's entry slot (see `beginEntry`). A
+    // stackful task does not need the exclusive lock, so it does not wait
+    // for it.
+    #mayEnter(cstate) {
+      if (cstate.entrySlotBusy(this.#id) || cstate.hasBackpressure()) { return false; }
+      return !this.needsExclusiveLock() || !cstate.isExclusivelyLocked();
+    }
+    
+    // Canonical ABI `Task.enter_implicit_thread`. A task waits when it may
+    // not enter yet or other tasks are already waiting to; it then waits
+    // only for its own condition, so it is never held behind a waiting task
+    // that needs the exclusive lock when it does not need the lock itself.
+    async #enterImplicitThread(cstate) {
+      // A task held back only by jco's entry slot is not waiting to
+      // enter in the Canonical ABI's sense: the slot stands for the
+      // initial invocation of an entry the Canonical ABI would have run to
+      // completion already. It waits until the slot is offered to it, then
+      // checks its own condition like any other entry.
+      if (cstate.numWaitingToEnter() === 0 && cstate.entrySlotBusy(this.#id)) {
+        await cstate.waitForEntrySlot(this.#id);
+      }
+      try {
+        return await this.#enterImplicitThreadAfterSlotWait(cstate);
+      } finally {
+        // Entering takes up the offer; otherwise the slot passes on.
+        cstate.passEntrySlot(this.#id);
+      }
+    }
+    async #enterImplicitThreadAfterSlotWait(cstate) {
+      // Cancelled before it started while it waited to be offered the
+      // entry slot: the task was retired already and must not run.
       if (this.isResolvedState() || this.isCancelled()) { return false; }
-      
-      // Wait until there is no backpressure *and* the exclusive lock (if
-      // needed) is ours. Backpressure can be set while we wait for the
-      // lock (by the task holding it), so it's checked again once the lock
-      // is acquired, as the Canonical ABI's `enter_implicit_thread` waits
-      // for both together.
-      while (true) {
-        if (cstate.hasBackpressure()) {
-          cstate.addBackpressureWaiter();
-          
-          const result = await this.waitUntil({
-            readyFn: () => {
-              return !cstate.hasBackpressure();
-            },
-            cancellable: true,
-          });
-          
-          cstate.removeBackpressureWaiter();
-          
-          if (!result || this.isCancelled()) {
-            if (!this.isResolvedState()) { this.cancel(); }
-            return false;
-          }
+      let keepGoing = true;
+      if (cstate.numWaitingToEnter() > 0 || !this.#mayEnter(cstate)) {
+        // This task waits through the scheduler, so other entries
+        // may take the slot meanwhile.
+        cstate.passEntrySlot(this.#id);
+        cstate.addWaitingToEnter();
+        try {
+          // Another entry may run between this task becoming ready and
+          // resuming, so the condition is checked again once resumed.
+          do {
+            keepGoing = await this.waitUntil({
+              readyFn: () => this.#mayEnter(cstate),
+              cancellable: true,
+            });
+          } while (keepGoing && !this.isResolvedState() && !this.isCancelled() && !this.#mayEnter(cstate));
+        } finally {
+          cstate.removeWaitingToEnter();
         }
-        
-        // Acquire the per-slice exclusive lock (FIFO-queued when
-        // contended); the first slice runs under this hold and the
-        // driver loop releases/re-acquires it per slice thereafter.
-        if (this.needsExclusiveLock()) {
-          await cstate.acquireExclusiveLock(this.#id);
-          if (cstate.hasBackpressure()) {
-            cstate.exclusiveRelease(this.#id);
-            continue;
-          }
+        // Cancelled before it started while it waited: the task was
+        // retired already.
+        if (this.isResolvedState() || this.isCancelled()) { return false; }
+        if (!keepGoing && this.#state === AsyncTask.State.CANCEL_DELIVERED) {
+          this.cancel();
+          return false;
         }
-        break;
       }
       
       // The store may have trapped (e.g. a deadlock was detected) while
@@ -2887,29 +3407,26 @@ class Waitable {
       try {
         cstate.throwIfInterrupted();
       } catch (err) {
-        cstate.exclusiveRelease(this.#id);
         this.setErrored(err);
         return false;
       }
+      if (!keepGoing) { return false; }
       
-      // Cancellation-before-start may resolve this task while its
-      // queued lock acquisition is still pending. Acquiring the lock
-      // does not make the already-resolved task runnable again.
-      if (this.isResolvedState() || this.isCancelled()) {
-        cstate.exclusiveRelease(this.#id);
-        return false;
-      }
-      
-      // Cancellation can be requested while entry is waiting for
-      // backpressure or its exclusive lock. Do not execute the guest
-      // after acquiring a lock for a task that should no longer start.
+      // Cancellation can be requested while entry is waiting. Do not
+      // execute the guest for a task that should no longer start.
       if (this.deliverPendingCancel({ cancellable: true })) {
-        cstate.exclusiveRelease(this.#id);
         this.cancel();
         return false;
       }
       
+      // The initial invocation runs under this hold, and the driver loop
+      // releases and re-acquires it per turn thereafter.
+      if (this.needsExclusiveLock()) { cstate.exclusiveLock(this.#id); }
+      cstate.beginEntry(this.#id);
+      this.#holdsEntrySlot = true;
       this.#entered = true;
+      this.#indexImplicitThread();
+      this.#beginGuestSyncCall();
       return this.#entered;
     }
     
@@ -2917,6 +3434,7 @@ class Waitable {
     isResolvedState() { return this.#state === AsyncTask.State.RESOLVED; }
     isResolved() { return this.#state === AsyncTask.State.RESOLVED; }
     isExited() { return this.#exited; }
+    hasEntered() { return this.#entered; }
     
     async waitUntil(opts) {
       const { readyFn, cancellable } = opts;
@@ -3035,7 +3553,7 @@ class Waitable {
       : this.defaultThread();
       if (!thread || thread.task() !== this) { throw new Error('invalid current thread for wait'); }
       // Suspending a core Wasm stack retains the task's exclusive
-      // lock. Only a callback return releases it between slices.
+      // lock. Only a callback return releases it between turns.
       return thread.suspend({ ...opts, releaseLock: false });
     }
     
@@ -3107,7 +3625,7 @@ class Waitable {
     cancel(args) {
       _debugLog('[AsyncTask#cancel()] args', { });
       if (this.taskState() !== AsyncTask.State.CANCEL_DELIVERED) {
-        throw new Error('`task.cancel` called by task which has not been cancelled');
+        throw new WebAssemblyRuntimeError('`task.cancel` called by task which has not been cancelled');
       }
       this.validateResourceBorrowScope();
       this.cancelled = true;
@@ -3116,9 +3634,10 @@ class Waitable {
       // host-driven rejection path (see `reject()`).
       this.onResolve(args?.error ?? null);
       this.#state = AsyncTask.State.RESOLVED;
+      this.#endSyncCall();
       // A task cancelled before entry has no driver loop that can
       // report its exit. Entered tasks notify after releasing their
-      // component slice in `exit()`.
+      // component turn in `exit()`.
       if (!this.#entered) { this.notifyProgress(); }
     }
     
@@ -3160,7 +3679,7 @@ class Waitable {
             subtaskID: this.#parentSubtask.id(),
           });
           const callerTask = this.#parentSubtask.getParentTask();
-          _withGlobalCurrentThreadMeta({
+          meta.returnFnResult = _withGlobalCurrentThreadMeta({
             taskID: callerTask.id(),
             threadID: meta.callerThreadID,
             componentIdx: callerTask.componentIdx(),
@@ -3250,6 +3769,12 @@ class Waitable {
       // TODO: do cleanup here to reset the machinery so we can run again?
       
       this.cancel({ error: taskErr });
+      
+      // A task whose threads all exited unresolved has no thread left to
+      // settle its completion on exit, so settle it here.
+      if (this.#exited && this.#threads.length === 0) {
+        this.#settleCompletionPromise();
+      }
     }
     
     resolve(results) {
@@ -3262,12 +3787,13 @@ class Waitable {
       
       if (this.#state === AsyncTask.State.RESOLVED) {
         if (this.#errored !== null) { throw this.#errored; }
-        throw new Error(`(component [${this.#componentIdx}]) task [${this.#id}]  is already resolved (did you forget to wait for an import?)`);
+        throw new WebAssemblyRuntimeError("task has already resolved");
       }
       
       this.validateResourceBorrowScope();
       
       this.#state = AsyncTask.State.RESOLVED;
+      this.#endSyncCall();
       
       switch (results.length) {
         case 0:
@@ -3295,13 +3821,13 @@ class Waitable {
         taskID: this.#id,
       });
       
-      this.endFirstSlice();
+      this.endInitialInvocation();
+      this.#endSyncCall();
       if (this.#exited)  { throw new Error("task has already exited"); }
       
       // Validate before publishing exit or running its handlers.
       // Otherwise a failed exit leaves #exited true, so the driver
       // cannot finish rejection cleanup and settle the host call.
-      this.#checkThreadExit();
       this.validateResourceBorrowScope();
       
       // Host (-1) tasks have no component instance (and so no async
@@ -3320,7 +3846,7 @@ class Waitable {
       }
       
       // Ownership-checked: releases only this task's own hold (a
-      // task exiting while another task's slice holds the lock no
+      // task exiting while another task's turn holds the lock no
       // longer clears the foreign hold).
       if (state) { state.exclusiveRelease(this.#id); }
       this.notifyProgress();
@@ -3347,18 +3873,23 @@ class Waitable {
       // calls from unrelated guest components would contend spuriously.
       if (this.#componentIdx === -1) { return false; }
       // Import-handler tasks (CallInterface) run host code nested
-      // inside the calling guest slice, which already holds the
-      // lock; only tasks that execute guest slices need it.
+      // inside the calling guest turn, which already holds the
+      // lock; only tasks that execute guest turns need it.
       if (!this.#callingWasmExport) { return false; }
       // Automatic backpressure only applies to async function
       // types. A sync-typed call may run ready callback threads
       // before returning, so holding this lock would deadlock it.
       if (!this.#funcTypeIsAsync) { return false; }
-      // A sync-lifted callee cannot be reentered until the whole
-      // stackful call returns. This is the Component Model's
-      // automatic-backpressure rule for async-lowered calls.
-      return !this.#isAsync || this.hasCallback() || this.#calleeIsAsync === false;
+      // Canonical ABI `Task.needs_exclusive`: a sync-lifted or
+      // callback-lifted callee needs the lock, a stackful one does not.
+      // This depends on the callee's lift options, not on how the caller
+      // lowered the call.
+      return !this.#liftIsAsync() || this.hasCallback();
     }
+    
+    // Whether the callee was lifted async. Tasks that are not told the
+    // lift options separately were created with them.
+    #liftIsAsync() { return this.#calleeIsAsync ?? this.#isAsync; }
     
     createSubtask(args) {
       _debugLog('[AsyncTask#createSubtask()] args', args);
@@ -3415,6 +3946,23 @@ class Waitable {
     }
   }
   
+  function _recordTrap(componentIdx, err, convertsRangeErrors = false) {
+    // A built-in reading or writing guest memory past its end fails with a
+    // DataView RangeError: that is the Canonical ABI's out-of-bounds trap.
+    if (convertsRangeErrors && err instanceof RangeError) {
+      err = new WebAssemblyRuntimeError('out of bounds memory access');
+    }
+    if (err instanceof WebAssemblyRuntimeError) {
+      // (a trampoline without a static instance records against the
+      // component whose guest code is running)
+      const idx = componentIdx ?? CURRENT_TASK_META.current?.componentIdx;
+      if (idx !== undefined && idx !== null) {
+        getOrCreateAsyncState(idx).markTrapped(err);
+      }
+    }
+    return err;
+  }
+  
   class AsyncThread {
     static State = {
       // Explicitly spawned (`thread.new-indirect`) threads start
@@ -3430,14 +3978,17 @@ class Waitable {
     // *not* per task, since a thread of one task may be
     // targeted (e.g. by `thread.resume-later`) by code
     // running in a different task of the same instance.
-    // Assigned post-construction by `Task#addThread()`, which
-    // is the only code allowed to insert into the instance's
+    // Assigned post-construction by `Task#addThread()`, or for an
+    // implicit thread that waits to enter, once its task enters; the
+    // task is the only code allowed to insert into the instance's
     // thread table.
     #id = null;
     #componentIdx;
     #task;
     #state;
     #startFn = null;
+    #implicit;
+    #awaitedCallee = null;
     storage = [0, 0];
     
     constructor (opts) {
@@ -3460,9 +4011,22 @@ class Waitable {
       } else {
         this.#state = AsyncThread.State.RUNNING;
       }
+      this.#implicit = !opts.startFn;
     }
     
+    // Whether this is its task's implicit thread (not made by `thread.new-indirect`).
+    isImplicit() { return this.#implicit; }
+    
+    // The callee task this thread waits on through a synchronous lowering.
+    // Until the callee settles, the thread is blocked on it (Canonical ABI
+    // `canon_lower`), even though its stack waits on the callee rather than
+    // in the scheduler.
+    awaitedCallee() { return this.#awaitedCallee; }
+    setAwaitedCallee(task) { this.#awaitedCallee = task; }
+    
     id() { return this.#id; }
+    // Whether the thread has been given its index in the instance's thread table.
+    hasIndex() { return this.#id !== null; }
     setId(id) {
       if (this.#id !== null) { throw new Error('thread id can only be assigned once'); }
       this.#id = id;
@@ -3484,7 +4048,7 @@ class Waitable {
     async suspend(opts) {
       const cstate = getOrCreateAsyncState(this.#componentIdx);
       const task = this.#task;
-      task.endFirstSlice();
+      task.endInitialInvocationOnBlock();
       task.settleCompletion();
       const { cancellable, readyFn, releaseLock = false } = opts;
       if (task.deliverPendingCancel({ cancellable })) { return false; }
@@ -3562,6 +4126,7 @@ class Waitable {
       getCalleeParamsFn,
       resultPtr,
       callingWasmExport,
+      indexOnEntry,
     } = args;
     if (componentIdx === undefined || componentIdx === null) {
       throw new Error('missing/invalid component instance index while starting task');
@@ -3589,11 +4154,12 @@ class Waitable {
     
     // Every task starts with a single implicit thread, registered
     // the same way as explicitly spawned ones (`thread.new-indirect`):
-    // `addThread` assigns its real, instance-scoped id.
+    // `addThread` assigns its real, instance-scoped id, unless the
+    // thread is to be indexed once the task enters.
     const newThread = newTask.addThread(new AsyncThread({
       componentIdx,
       task: newTask,
-    }));
+    }), { indexOnEntry });
     const newThreadID = newThread.id();
     
     // NOTE: do not track host tasks
@@ -3683,42 +4249,28 @@ class Waitable {
     if (slot === undefined) { throw new TypeError("missing slot"); }
     if (!(_typeCheckValidI32(value))) { throw new Error('invalid value for context set (not valid i32)'); }
     
-    // Guest callbacks use their component's task register. FACT
-    // adapters have no component index; post-return also runs
-    // after the callee register is cleared. Both use the executing
-    // task, whose context FACT temporarily saves and restores.
-    let currentThreadMeta = _getGlobalCurrentThreadMeta(ctx.componentIdx);
-    let threadMeta = currentThreadMeta
-    ? getCurrentThread(currentThreadMeta.componentIdx, currentThreadMeta.threadID, currentThreadMeta.taskID)
-    : undefined;
-    
-    // A post-return may run after the callee has exited. Its
-    // per-component register can therefore name a task which is
-    // no longer live; fall back to FACT's executing task.
-    if (!threadMeta) {
-      currentThreadMeta = _getGlobalCurrentThreadMeta();
-      threadMeta = currentThreadMeta
-      ? getCurrentThread(currentThreadMeta.componentIdx, currentThreadMeta.threadID, currentThreadMeta.taskID)
-      : undefined;
+    // A guest function wrapped with fresh context slots uses those.
+    // Otherwise guest code uses the register of its own component. A FACT
+    // adapter has no component index, and a post-return may run after the
+    // thread its component's register names has exited; both use the
+    // executing thread.
+    let storage = CURRENT_TASK_META.freshContextSlots;
+    if (!storage && ctx.componentIdx !== undefined && ctx.componentIdx !== null) {
+      const frame = CURRENT_TASK_META[ctx.componentIdx];
+      storage = frame ? getCurrentThread(frame.componentIdx, frame.threadID, frame.taskID)?.thread?.storage : undefined;
     }
-    if (!threadMeta) {
+    if (!storage) {
+      const frame = CURRENT_TASK_META.current;
+      storage = frame ? getCurrentThread(frame.componentIdx, frame.threadID, frame.taskID)?.thread?.storage : undefined;
+    }
+    if (!storage) {
       throw new Error(`missing/incomplete global current thread meta for component idx [${ctx.componentIdx}] during context set`);
     }
     
-    const thread = threadMeta.thread;
-    if (!thread) { throw new Error('invalid/missing current thread in metadata while setting context'); }
+    _debugLog('[contextSet()] args', { slot, value, storage, componentIdx: ctx.componentIdx });
     
-    _debugLog('[contextSet()] args', {
-      slot,
-      value,
-      storage: thread.storage,
-      threadID: thread.id(),
-      taskID: threadMeta.task.id(),
-      componentIdx: thread.componentIdx(),
-    });
-    
-    if (slot < 0 || slot >= thread.storage.length) { throw new Error('invalid slot for current thread'); }
-    thread.storage[slot] = value;
+    if (slot < 0 || slot >= storage.length) { throw new Error('invalid slot for current thread'); }
+    storage[slot] = value;
   }
   
   
@@ -3726,42 +4278,55 @@ class Waitable {
     const { slot } = ctx;
     if (slot === undefined) { throw new TypeError("missing slot"); }
     
-    // Guest callbacks use their component's task register. FACT
-    // adapters have no component index; post-return also runs
-    // after the callee register is cleared. Both use the executing
-    // task, whose context FACT temporarily saves and restores.
-    let currentThreadMeta = _getGlobalCurrentThreadMeta(ctx.componentIdx);
-    let threadMeta = currentThreadMeta
-    ? getCurrentThread(currentThreadMeta.componentIdx, currentThreadMeta.threadID, currentThreadMeta.taskID)
-    : undefined;
-    
-    // A post-return may run after the callee has exited. Its
-    // per-component register can therefore name a task which is
-    // no longer live; fall back to FACT's executing task.
-    if (!threadMeta) {
-      currentThreadMeta = _getGlobalCurrentThreadMeta();
-      threadMeta = currentThreadMeta
-      ? getCurrentThread(currentThreadMeta.componentIdx, currentThreadMeta.threadID, currentThreadMeta.taskID)
-      : undefined;
+    // A guest function wrapped with fresh context slots uses those.
+    // Otherwise guest code uses the register of its own component. A FACT
+    // adapter has no component index, and a post-return may run after the
+    // thread its component's register names has exited; both use the
+    // executing thread.
+    let storage = CURRENT_TASK_META.freshContextSlots;
+    if (!storage && ctx.componentIdx !== undefined && ctx.componentIdx !== null) {
+      const frame = CURRENT_TASK_META[ctx.componentIdx];
+      storage = frame ? getCurrentThread(frame.componentIdx, frame.threadID, frame.taskID)?.thread?.storage : undefined;
     }
-    if (!threadMeta) {
+    if (!storage) {
+      const frame = CURRENT_TASK_META.current;
+      storage = frame ? getCurrentThread(frame.componentIdx, frame.threadID, frame.taskID)?.thread?.storage : undefined;
+    }
+    if (!storage) {
       throw new Error(`missing/incomplete global current thread meta for component idx [${ctx.componentIdx}] during context get`);
     }
     
-    const thread = threadMeta.thread;
-    if (!thread) { throw new Error('invalid/missing current thread in metadata while getting context'); }
+    _debugLog('[contextGet()] args', { slot, storage, componentIdx: ctx.componentIdx });
     
-    _debugLog('[contextGet()] args', {
-      slot,
-      storage: thread.storage,
-      threadID: thread.id(),
-      taskID: threadMeta.task.id(),
-      componentIdx: thread.componentIdx(),
-    });
-    
-    if (slot < 0 || slot >= thread.storage.length) { throw new Error('invalid slot for current thread'); }
-    
-    return thread.storage[slot];
+    if (slot < 0 || slot >= storage.length) { throw new Error('invalid slot for current thread'); }
+    return storage[slot];
+  }
+  
+  
+  function guardCannotLeave(componentIdx, fn, freshContextSlots = false) {
+    return (...args) => {
+      const state = getOrCreateAsyncState(componentIdx);
+      const previousMayLeave = state.mayLeave;
+      
+      // A function which may not leave its component instance cannot
+      // suspend, so it has finished by the time the call returns, even
+      // where the call yields a promise.
+      state.mayLeave = false;
+      if (freshContextSlots) { CURRENT_TASK_META.freshContextSlots = [0, 0]; }
+      try {
+        return fn(...args);
+      } finally {
+        if (freshContextSlots) { CURRENT_TASK_META.freshContextSlots = undefined; }
+        state.mayLeave = previousMayLeave;
+      }
+    };
+  }
+  
+  
+  function contextSlotAccessor(ctx, operation) {
+    return operation === 'get'
+    ? contextGet.bind(null, ctx)
+    : contextSet.bind(null, ctx);
   }
   
   
@@ -3818,18 +4383,38 @@ class Waitable {
     
     const task = taskMeta.task;
     if (!task) { throw new Error('invalid/missing current task in metadata'); }
+    
+    // Canonical ABI `canon_task_return` and `Task.return_`: every check runs
+    // before any result is delivered to the caller.
+    if (!getOrCreateAsyncState(componentIdx).mayLeave) {
+      throw new WebAssemblyRuntimeError('cannot leave component instance');
+    }
     // JSPI wrapping does not change the canonical lift option.
     if (!task.calleeIsAsync()) {
       throw new WebAssemblyRuntimeError('task.return requires an async canonical lift');
     }
-    task.validateResourceBorrowScope();
-    
-    // Canonical ABI `canon_task_return`: the result type must be the one of
-    // the task's function type.
     const expectedResultType = task.returnResultTypeIdx();
     if (expectedResultType !== null && ctx.resultTypeIdx !== undefined && ctx.resultTypeIdx !== expectedResultType) {
       throw new WebAssemblyRuntimeError('task.return result type does not match the function type');
     }
+    // `LiftOptions.equal` compares memories as instances: different indices
+    // may name the same memory. A `task.return` naming no memory is accepted,
+    // as the component-model tests (`async/big-interleaving-test.wast`) expect.
+    const liftMemory = task.getLiftMemory();
+    if (memory != null && liftMemory !== undefined && memory !== liftMemory) {
+      _debugLog("[taskReturn()] mismatched memories", { memoryIdx, liftMemory });
+      throw new WebAssemblyRuntimeError('task.return memory does not match the lift memory');
+    }
+    const expectedStringEncoding = task.getReturnStringEncoding();
+    if (expectedStringEncoding && stringEncoding && expectedStringEncoding !== stringEncoding) {
+      throw new WebAssemblyRuntimeError(
+      `task.return string encoding [${stringEncoding}] does not match task [${expectedStringEncoding}]`,
+      );
+    }
+    if (task.isResolvedState()) {
+      throw task.isErrored() ?? new WebAssemblyRuntimeError("task has already resolved");
+    }
+    task.validateResourceBorrowScope();
     
     _debugLog('[taskReturn()] args', {
       componentIdx,
@@ -3868,12 +4453,6 @@ class Waitable {
       subtaskCallMetadata.returnFnCalled = true;
       task.resolve([]);
       return;
-    }
-    
-    const expectedMemoryIdx = task.getReturnMemoryIdx();
-    if (expectedMemoryIdx !== null && memoryIdx !== null && expectedMemoryIdx !== memoryIdx) {
-      _debugLog("[taskReturn()] mismatched memory indices", { expectedMemoryIdx, memoryIdx });
-      throw new Error('task.return memory [' + memoryIdx + '] does not match task [' + expectedMemoryIdx + ']');
     }
     
     task.callbackFnIdx = callbackFnIdx;
@@ -3937,8 +4516,9 @@ class Waitable {
     if (subtask.resolveDelivered()) {
       throw new WebAssemblyRuntimeError('`subtask.cancel` called after terminal status delivered');
     }
-    if (!isAsync && subtask.getWaitable().isInSet()) {
-      throw new WebAssemblyRuntimeError('cannot synchronously cancel a subtask that is in a waitable set');
+    // Even an async cancel claims the resolution event, which a waitable set could otherwise take.
+    if (subtask.getWaitable().isInSet()) {
+      throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
     }
     
     const finishCancel = () => {
@@ -3949,6 +4529,16 @@ class Waitable {
       if (!subtask.resolveDelivered()) { subtask.deliverResolve(); }
       
       return subtask.getStateNumber();
+    };
+    
+    // Block the current task until the subtask resolves, as its synchronous waiter.
+    const waitForResolve = (task) => {
+      const waitable = subtask.getWaitable();
+      waitable.setSyncWaiter(true);
+      return task.waitUntil({
+        cancellable: false,
+        readyFn: () => subtask.isResolved(),
+      }).finally(() => waitable.setSyncWaiter(false)).then(finishCancel);
     };
     
     if (subtask.cancellationRequested()) {
@@ -3966,20 +4556,14 @@ class Waitable {
           const { taskID } = _getGlobalCurrentThreadMeta(componentIdx);
           const taskMeta = getCurrentTask(componentIdx, taskID);
           if (!taskMeta || !taskMeta.task) { throw new Error('invalid/missing async task'); }
-          return taskMeta.task.waitUntil({
-            cancellable: false,
-            readyFn: () => subtask.isResolved(),
-          }).then(finishCancel);
+          return waitForResolve(taskMeta.task);
         });
       }
       
       const { taskID } = _getGlobalCurrentThreadMeta(componentIdx);
       const taskMeta = getCurrentTask(componentIdx, taskID);
       if (!taskMeta || !taskMeta.task) { throw new Error('invalid/missing async task'); }
-      return taskMeta.task.waitUntil({
-        cancellable: false,
-        readyFn: () => subtask.isResolved(),
-      }).then(finishCancel);
+      return waitForResolve(taskMeta.task);
     }
     
     let cancellationWillCompleteAsync = false;
@@ -4028,10 +4612,7 @@ class Waitable {
         const { taskID } = _getGlobalCurrentThreadMeta(componentIdx);
         const taskMeta = getCurrentTask(componentIdx, taskID);
         if (!taskMeta || !taskMeta.task) { throw new Error('invalid/missing async task'); }
-        return taskMeta.task.waitUntil({
-          cancellable: false,
-          readyFn: () => subtask.isResolved(),
-        }).then(finishCancel);
+        return waitForResolve(taskMeta.task);
       }
     }
     
@@ -4042,7 +4623,9 @@ class Waitable {
     _debugLog('[taskCancel()] args', { componentIdx });
     
     const state = getOrCreateAsyncState(componentIdx);
-    if (!state.mayLeave) { throw new Error('component instance is not marked as may leave, cannot be cancelled'); }
+    if (!state.mayLeave) {
+      throw new WebAssemblyRuntimeError('component instance is not marked as may leave, cannot be cancelled');
+    }
     
     const { taskID } = _getGlobalCurrentThreadMeta(componentIdx);
     
@@ -4052,8 +4635,9 @@ class Waitable {
     const task = taskMeta.task;
     if (!task) { throw new Error('invalid/missing async task'); }
     
-    if (task.sync && !task.alwaysTaskReturn) {
-      throw new Error('cannot cancel sync tasks without always task return set');
+    // Canonical ABI `canon_task_cancel`: only an async-lifted task can be cancelled.
+    if (!task.calleeIsAsync()) {
+      throw new WebAssemblyRuntimeError('task.cancel requires an async canonical lift');
     }
     
     task.cancel();
@@ -4062,8 +4646,9 @@ class Waitable {
   function unpackCallbackResult(result) {
     if (!(_typeCheckValidI32(result))) { throw new Error('invalid callback return value [' + result + '], not a valid i32'); }
     const eventCode = result & 0xF;
-    if (eventCode < 0 || eventCode > 3) {
-      throw new WebAssemblyRuntimeError('invalid async return value [' + eventCode + '], outside callback code range');
+    // Canonical ABI `unpack_callback_result`: EXIT, YIELD and WAIT are the only codes.
+    if (eventCode > 2) {
+      throw new WebAssemblyRuntimeError('unsupported callback code: ' + eventCode);
     }
     if (result < 0 || result >= 2**32) { throw new WebAssemblyRuntimeError('invalid callback result'); }
     // TODO: table max length check?
@@ -4266,8 +4851,8 @@ class Waitable {
       unpacked = unpackCallbackResult(value);
       callbackCode = unpacked[0];
       waitableSetRep = unpacked[1];
-      if (callbackCode < 0 || callbackCode > 3) {
-        throw new WebAssemblyRuntimeError('invalid async return value, outside callback code range');
+      if (callbackCode > 2) {
+        throw new WebAssemblyRuntimeError('unsupported callback code: ' + callbackCode);
       }
     };
     
@@ -4294,8 +4879,13 @@ class Waitable {
         },
         err,
       });
-      // (a trap here ends only its task, and may fail no call of the host's)
-      _reportTrap(err);
+      // A trap in the callback loop is a trap of the instance, like any other
+      // (Canonical ABI `canon_lift`, `unpack_callback_result`), so later calls
+      // into it trap too. Marking it trapped also reports the trap, which
+      // may fail no call of the host's.
+      if (!cstate.markTrapped(err)) {
+        _reportTrap(err);
+      }
       task.setErrored(err);
       task.reject(err);
       if (!task.isExited()) {
@@ -4348,7 +4938,7 @@ class Waitable {
           // (an invalid index traps, like `waitable-set.wait`)
           wset = waitableSetRep === 0 ? undefined : cstate.handles.get(waitableSetRep);
           if (!(wset instanceof WaitableSet)) {
-            throw new WebAssemblyRuntimeError(`unknown handle index ${waitableSetRep}`);
+            throw new WebAssemblyRuntimeError(`unknown handle index ${waitableSetRep >>> 0}`);
           }
           
           _debugLog('[_driverLoop()] waiting for event', {
@@ -4369,7 +4959,7 @@ class Waitable {
           return;
           
           default:
-          throw new Error(`Unrecognized async function result [${callbackCode}]`);
+          throw new WebAssemblyRuntimeError(`unsupported callback code: ${callbackCode}`);
         }
       } catch (err) {
         handleError(err);
@@ -4557,12 +5147,17 @@ class Waitable {
       const { promise, resolve, reject } = promiseWithResolvers();
       queueMicrotask(async () => {
         try {
-          await _withGlobalCurrentThreadMetaAsync({
+          const pending = _withGlobalCurrentThreadMetaAsync({
             taskID: task.id(),
             threadID,
             componentIdx: task.componentIdx(),
             fn: () => importFn(...params),
           });
+          // The calling thread blocks until the host settles the call.
+          if (pending !== null && typeof pending === 'object' && typeof pending.then === 'function') {
+            task.endInitialInvocationOnBlock();
+          }
+          await pending;
           if (!subtask.isResolved()) {
             await task.suspendUntil({ readyFn: () => subtask.isResolved() });
           }
@@ -4659,7 +5254,7 @@ class Waitable {
     };
     
     // Canonical async lowering returns a status in the current guest
-    // slice. Start the trampoline now so it captures this subtask
+    // turn. Start the trampoline now so it captures this subtask
     // before another import is issued; only its host result is async.
     if (isAsync) {
       try {
@@ -5078,7 +5673,7 @@ class Waitable {
     const cstate = getOrCreateAsyncState(componentIdx);
     const wset = cstate.handles.get(waitableSetRep);
     if (!(wset instanceof WaitableSet)) {
-      throw new WebAssemblyRuntimeError(`non-waitable set returned from component state handles @ [${waitableSetRep}]`);
+      throw new WebAssemblyRuntimeError(`non-waitable set returned from component state handles @ [${waitableSetRep >>> 0}]`);
     }
     
     const storeEvent = (event) => _storeEventInComponentMemory({
@@ -5126,7 +5721,7 @@ class Waitable {
     // (the index must name a waitable set, as for `waitable-set.wait`)
     const wset = waitableSetRep === 0 ? undefined : cstate.handles.get(waitableSetRep);
     if (!(wset instanceof WaitableSet)) {
-      throw new WebAssemblyRuntimeError(`unknown handle index ${waitableSetRep}`);
+      throw new WebAssemblyRuntimeError(`unknown handle index ${waitableSetRep >>> 0}`);
     }
     
     let event;
@@ -5162,7 +5757,7 @@ class Waitable {
     if (!state) { throw new TypeError("missing component state"); }
     const ws = state.handles.get(waitableSetRep);
     if (!(ws instanceof WaitableSet)) {
-      throw new WebAssemblyRuntimeError('cannot remove waitable set: no set present with rep [' + waitableSetRep + ']');
+      throw new WebAssemblyRuntimeError('cannot remove waitable set: no set present with rep [' + (waitableSetRep >>> 0) + ']');
     }
     if (ws.hasPendingEvent()) {
       throw new WebAssemblyRuntimeError('waitable set cannot be removed with pending items remaining');
@@ -5188,7 +5783,9 @@ class Waitable {
     }
     
     const state = getOrCreateAsyncState(componentIdx);
-    if (!state.mayLeave) { throw new Error('component instance is not marked as may leave, cannot be cancelled'); }
+    if (!state.mayLeave) {
+      throw new WebAssemblyRuntimeError('component instance is not marked as may leave, cannot drop waitable set');
+    }
     
     _removeWaitableSet({ state, waitableSetRep });
   }
@@ -5212,16 +5809,20 @@ class Waitable {
     
     const waitableObj = state.handles.get(waitableRep);
     if (!waitableObj) {
-      throw new WebAssemblyRuntimeError(`missing waitable obj (rep [${waitableRep}]), component idx [${componentIdx}])`);
+      throw new WebAssemblyRuntimeError(`missing waitable obj (rep [${waitableRep >>> 0}]), component idx [${componentIdx}])`);
     }
     const waitable = waitableObj.getWaitable ? waitableObj.getWaitable() : waitableObj;
     if (!(waitable instanceof Waitable)) {
       throw new WebAssemblyRuntimeError("handle does not name a waitable");
     }
+    // A waitable set must not take the event a synchronous built-in is waiting for.
+    if (waitable.hasSyncWaiter()) {
+      throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+    }
     
     const waitableSet = waitableSetRep === 0 ? null : state.handles.get(waitableSetRep);
     if (waitableSetRep !== 0 && !(waitableSet instanceof WaitableSet)) {
-      throw new WebAssemblyRuntimeError(`missing waitable set [${waitableSetRep}] in component idx [${componentIdx}]`);
+      throw new WebAssemblyRuntimeError(`missing waitable set [${waitableSetRep >>> 0}] in component idx [${componentIdx}]`);
     }
     
     waitable.join(waitableSet);
@@ -5653,8 +6254,10 @@ class Waitable {
       let val;
       if (typedArray !== undefined && (isLE || elemSize32 === 1)) {
         // A list of numbers is its elements' bytes as they are in memory.
+        // Slicing a view copies short lists faster than slicing the buffer,
+        // and the copy is unshared even when the memory is shared.
         ctx.storagePtr = dataPtr + len * elemSize32;
-        val = new typedArray(ctx.memory.buffer.slice(dataPtr, ctx.storagePtr));
+        val = new typedArray(ctx.memory.buffer, dataPtr, len).slice();
       } else {
         val = [];
         for (var i = 0; i < len; i++) {
@@ -5886,6 +6489,50 @@ function _liftFlatBorrow(componentTableIdx, size, memory, vals, storagePtr, stor
 
 const FUTURE_TABLES = {};
 
+// `componentIdx` is the instance the operation is for, if known: the one
+// whose threads its completion may make ready.
+function _trackHostOperation(operation, componentIdx) {
+  if (STORE_TRAP.stopped) { throw STORE_TRAP.error; }
+  const result = operation();
+  if (result === null ||
+  (typeof result !== 'object' && typeof result !== 'function') ||
+  typeof result.then !== 'function') {
+    if (STORE_TRAP.stopped) { throw STORE_TRAP.error; }
+    return result;
+  }
+  
+  STORE_ASYNC_STATE.pendingHostOperations++;
+  const owner = componentIdx ?? -1;
+  // (allocated on first use, so a store without host work pays nothing for it)
+  const byComponent = (STORE_ASYNC_STATE.hostOperationsByComponent ??= new Map());
+  byComponent.set(owner, (byComponent.get(owner) ?? 0) + 1);
+  let rejectStopped;
+  const stopped = new Promise((_, reject) => { rejectStopped = reject; });
+  STORE_TRAP.stopWaiters.add(rejectStopped);
+  if (STORE_TRAP.stopped) { rejectStopped(STORE_TRAP.error); }
+  const tracked = Promise.race([result, stopped]).finally(() => {
+    STORE_TRAP.stopWaiters.delete(rejectStopped);
+    STORE_ASYNC_STATE.pendingHostOperations--;
+    const remaining = (byComponent.get(owner) ?? 0) - 1;
+    if (remaining > 0) { byComponent.set(owner, remaining); } else { byComponent.delete(owner); }
+    if (STORE_ASYNC_STATE.pendingHostOperations < 0) {
+      throw new Error('negative pending host operation count');
+    }
+    for (const state of ASYNC_STATE.values()) { state.runTickLoop(); }
+    _checkForDeadlock();
+  });
+  
+  // Forward disposal to the host's value, so it is notified if a guest
+  // discards the value (e.g. a future) produced from this operation
+  for (const sym of [Symbol.asyncDispose, symbolDispose]) {
+    if (typeof sym === 'symbol' && typeof result[sym] === 'function') {
+      tracked[sym] = () => result[sym]();
+    }
+  }
+  
+  return tracked;
+}
+
 class FutureEnd{
   static CopyResult = {
     COMPLETED: 0,
@@ -5960,6 +6607,38 @@ class FutureEnd{
     this.#pendingBufferMeta.buffer = buffer;
     this.#pendingBufferMeta.isWrite = isWrite;
     this.#pendingBufferMeta.onCopyDoneFn = onCopyDoneFn;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host holds an end of this future (it was lifted to the host).
+  markHostHeld() {
+    this.#pendingBufferMeta.hostHeld = true;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host no longer holds an end of this future (it was
+  // lowered back into a guest).
+  clearHostHeld() {
+    this.#pendingBufferMeta.hostHeld = false;
+    this.#trackHostWait();
+  }
+  
+  // A guest copy pending on a future whose other end the host holds can
+  // only be completed by the host, whenever it reads or drops that end:
+  // count it like a host operation, so the deadlock check does not
+  // report the guest waiting on the host.
+  #trackHostWait() {
+    const meta = this.#pendingBufferMeta;
+    const guestCopyPending = !!meta.buffer && meta.componentIdx !== -1 && meta.componentIdx != null;
+    if (!guestCopyPending || !meta.hostHeld) {
+      const endHostWait = meta.endHostWait;
+      meta.endHostWait = null;
+      endHostWait?.();
+      return;
+    }
+    if (meta.endHostWait || STORE_TRAP.stopped) { return; }
+    const hostWait = new Promise((resolve) => { meta.endHostWait = resolve; });
+    Promise.resolve(_trackHostOperation(() => hostWait, meta.componentIdx)).catch(() => {});
   }
   
   resetPendingBufferMeta() {
@@ -7585,7 +8264,7 @@ class FutureReadableEnd extends FutureEnd{
     // canonical read must be able to return BLOCKED first.
     let injectedWritePromise;
     if (this.#hostInjectFn) {
-      injectedWritePromise = this.#hostInjectFn({ count: 1 });
+      injectedWritePromise = this.#hostInjectFn({ count: 1, componentIdx });
     }
     
     this._read({
@@ -7647,10 +8326,10 @@ class FutureReadableEnd extends FutureEnd{
     if (vs.length !== 1) { throw new Error('multiple results from future'); }
     
     // The copy event is published from inside the guest's current
-    // callback slice.
+    // callback turn.
     //
     // Here we avoid exposing the lifted value to host code
-    // until that slice has returned and released the instance lock, because
+    // until that turn has returned and released the instance lock, because
     // the consumer could immediately make a synchronous call on the lifted value
     // (e.g. if it's a resource)
     const componentIdx = this.getWaitable().componentIdx();
@@ -7814,42 +8493,6 @@ function createFuture(cstate, args) {
 
 const NESTED_FUTURE_SYMBOL = Symbol.for('nested-future');
 
-function _trackHostOperation(operation) {
-  if (STORE_TRAP.stopped) { throw STORE_TRAP.error; }
-  const result = operation();
-  if (result === null ||
-  (typeof result !== 'object' && typeof result !== 'function') ||
-  typeof result.then !== 'function') {
-    if (STORE_TRAP.stopped) { throw STORE_TRAP.error; }
-    return result;
-  }
-  
-  STORE_ASYNC_STATE.pendingHostOperations++;
-  let rejectStopped;
-  const stopped = new Promise((_, reject) => { rejectStopped = reject; });
-  STORE_TRAP.stopWaiters.add(rejectStopped);
-  if (STORE_TRAP.stopped) { rejectStopped(STORE_TRAP.error); }
-  const tracked = Promise.race([result, stopped]).finally(() => {
-    STORE_TRAP.stopWaiters.delete(rejectStopped);
-    STORE_ASYNC_STATE.pendingHostOperations--;
-    if (STORE_ASYNC_STATE.pendingHostOperations < 0) {
-      throw new Error('negative pending host operation count');
-    }
-    for (const state of ASYNC_STATE.values()) { state.runTickLoop(); }
-    _checkForDeadlock();
-  });
-  
-  // Forward disposal to the host's value, so it is notified if a guest
-  // discards the value (e.g. a future) produced from this operation
-  for (const sym of [Symbol.asyncDispose, symbolDispose]) {
-    if (typeof sym === 'symbol' && typeof result[sym] === 'function') {
-      tracked[sym] = () => result[sym]();
-    }
-  }
-  
-  return tracked;
-}
-
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 
 function getErrorPayload(e) {
@@ -7882,7 +8525,8 @@ function _genFutureHostInjectFn(genArgs) {
     
     let value;
     try {
-      value = await _trackHostOperation(() => promise);
+      // (counted for the reading instance, whose threads it may make ready)
+      value = await _trackHostOperation(() => promise, args.componentIdx);
     } catch (err) {
       // The reader was dropped (and the promise disposed) while it was pending,
       // so a rejection (e.g. from handling disposal) has nowhere to go
@@ -7966,7 +8610,7 @@ function _lowerFlatFuture(meta) {
       if (!hostFuture) {
         throw new Error(`missing host future with global rep [${globalRep}]`);
       }
-      waitableIdx = hostFuture.getFutureEndWaitableIdx();
+      waitableIdx = hostFuture.returnToGuest();
     } else {
       const cstate = getOrCreateAsyncState(componentIdx);
       if (!cstate) {
@@ -8183,8 +8827,8 @@ class StreamReadableEnd extends StreamEnd {
       const transferred = packedResult >> 4;
       
       // The copy event is published from inside the guest's current
-      // callback slice. Do not expose lifted values to host code until
-      // that slice has returned and released the instance lock: the
+      // callback turn. Do not expose lifted values to host code until
+      // that turn has returned and released the instance lock: the
       // consumer may immediately make a synchronous call on a lifted
       // resource, which cannot itself wait for a contended lock.
       const componentIdx = this.getWaitable().componentIdx();
@@ -8454,6 +9098,12 @@ class StreamReadableEnd extends StreamEnd {
       copyElemMeta.getReallocFn = args.getReallocFn;
     }
     
+    // An end stays busy until the event of its previous copy is delivered,
+    // so that event is never handed to another copy.
+    if (this.isCopying()) {
+      throw new WebAssemblyRuntimeError("cannot have concurrent operations active on a future/stream");
+    }
+    
     if (this.hasPendingEvent()) {
       const event = this.getPendingEvent();
       if (event.code !== eventCode || event.payload0 !== this.waitableIdx()) {
@@ -8503,7 +9153,7 @@ class StreamReadableEnd extends StreamEnd {
     
     let injectedWritePromise;
     if (injectHostWrite) {
-      injectedWritePromise = this.#hostInjectFn({ count });
+      injectedWritePromise = this.#hostInjectFn({ count, componentIdx });
     }
     
     const finishCopy = () => {
@@ -8565,9 +9215,11 @@ class StreamReadableEnd extends StreamEnd {
         if (!task) { throw new Error('missing task task from task meta'); }
         
         const streamEnd = this;
+        const waitable = this.getWaitable();
+        waitable.setSyncWaiter(true);
         return task.suspendUntil({
           readyFn: () => streamEnd.hasPendingEvent(),
-        }).then(async () => {
+        }).finally(() => waitable.setSyncWaiter(false)).then(async () => {
           if (deferSyncFinish) { await Promise.resolve(); }
           if (!injectedWritePromise) { return finishCopy(); }
           return injectedWritePromise.then(cleanupFn => {
@@ -8601,6 +9253,38 @@ class StreamReadableEnd extends StreamEnd {
     this.#pendingBufferMeta.onCopyDoneFn = onCopyDoneFn;
     this.#pendingBufferMeta.rejectLength = rejectLength;
     this.#pendingBufferMeta.dropAfterCopy = dropAfterCopy;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host holds an end of this stream (it was lifted to the host).
+  markHostHeld() {
+    this.#pendingBufferMeta.hostHeld = true;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host no longer holds an end of this stream (it was
+  // lowered back into a guest).
+  clearHostHeld() {
+    this.#pendingBufferMeta.hostHeld = false;
+    this.#trackHostWait();
+  }
+  
+  // A guest copy pending on a stream whose other end the host holds can
+  // only be completed by the host, whenever it reads, writes or drops
+  // that end: count it like a host operation, so the deadlock check
+  // does not report the guest waiting on the host.
+  #trackHostWait() {
+    const meta = this.#pendingBufferMeta;
+    const guestCopyPending = !!meta.buffer && meta.componentIdx !== -1 && meta.componentIdx != null;
+    if (!guestCopyPending || !meta.hostHeld) {
+      const endHostWait = meta.endHostWait;
+      meta.endHostWait = null;
+      endHostWait?.();
+      return;
+    }
+    if (meta.endHostWait || STORE_TRAP.stopped) { return; }
+    const hostWait = new Promise((resolve) => { meta.endHostWait = resolve; });
+    Promise.resolve(_trackHostOperation(() => hostWait, meta.componentIdx)).catch(() => {});
   }
   
   resetPendingBufferMeta() {
@@ -8620,6 +9304,11 @@ class StreamReadableEnd extends StreamEnd {
     _debugLog('[StreamEnd#cancel()]');
     const completeCancel = () => {
       if (this.isDropped()) { return; }
+      // The deferred timer can outlive the cancel it belongs to: host
+      // injection may have completed the copy, the cancel returned,
+      // and the guest started a new read on this end. Only a copy
+      // that is still being cancelled may be cancelled here.
+      if (this.getCopyState() !== StreamEnd.CopyState.CANCELLING_COPY) { return; }
       // Host injection may complete the copy before this deferred
       // cancellation runs. Preserve that completion event instead of
       // cancelling the next operation or starting a duplicate write.
@@ -8631,12 +9320,13 @@ class StreamReadableEnd extends StreamEnd {
       // The deferral is runtime work the guest is waiting on: a task
       // suspended in a synchronous cancel resumes only when it runs.
       // Count it like a host operation so a deadlock check scheduled
-      // before this timer does not report the wait as a deadlock.
+      // before this timer does not report the wait as a deadlock. It
+      // counts for the cancelling instance, whose thread it makes ready.
       _trackHostOperation(() => new Promise((resolve) => {
         setTimeout(() => {
           try { completeCancel(); } finally { resolve(); }
         }, 0);
-      }));
+      }), this.getWaitable().componentIdx());
     } else {
       completeCancel();
     }
@@ -9018,6 +9708,12 @@ class StreamWritableEnd extends StreamEnd {
       copyElemMeta.getReallocFn = args.getReallocFn;
     }
     
+    // An end stays busy until the event of its previous copy is delivered,
+    // so that event is never handed to another copy.
+    if (this.isCopying()) {
+      throw new WebAssemblyRuntimeError("cannot have concurrent operations active on a future/stream");
+    }
+    
     if (this.hasPendingEvent()) {
       const event = this.getPendingEvent();
       if (event.code !== eventCode || event.payload0 !== this.waitableIdx()) {
@@ -9067,7 +9763,7 @@ class StreamWritableEnd extends StreamEnd {
     
     let injectedWritePromise;
     if (injectHostWrite) {
-      injectedWritePromise = this.#hostInjectFn({ count });
+      injectedWritePromise = this.#hostInjectFn({ count, componentIdx });
     }
     
     const finishCopy = () => {
@@ -9129,9 +9825,11 @@ class StreamWritableEnd extends StreamEnd {
         if (!task) { throw new Error('missing task task from task meta'); }
         
         const streamEnd = this;
+        const waitable = this.getWaitable();
+        waitable.setSyncWaiter(true);
         return task.suspendUntil({
           readyFn: () => streamEnd.hasPendingEvent(),
-        }).then(async () => {
+        }).finally(() => waitable.setSyncWaiter(false)).then(async () => {
           if (deferSyncFinish) { await Promise.resolve(); }
           if (!injectedWritePromise) { return finishCopy(); }
           return injectedWritePromise.then(cleanupFn => {
@@ -9165,6 +9863,38 @@ class StreamWritableEnd extends StreamEnd {
     this.#pendingBufferMeta.onCopyDoneFn = onCopyDoneFn;
     this.#pendingBufferMeta.rejectLength = rejectLength;
     this.#pendingBufferMeta.dropAfterCopy = dropAfterCopy;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host holds an end of this stream (it was lifted to the host).
+  markHostHeld() {
+    this.#pendingBufferMeta.hostHeld = true;
+    this.#trackHostWait();
+  }
+  
+  // Record that the host no longer holds an end of this stream (it was
+  // lowered back into a guest).
+  clearHostHeld() {
+    this.#pendingBufferMeta.hostHeld = false;
+    this.#trackHostWait();
+  }
+  
+  // A guest copy pending on a stream whose other end the host holds can
+  // only be completed by the host, whenever it reads, writes or drops
+  // that end: count it like a host operation, so the deadlock check
+  // does not report the guest waiting on the host.
+  #trackHostWait() {
+    const meta = this.#pendingBufferMeta;
+    const guestCopyPending = !!meta.buffer && meta.componentIdx !== -1 && meta.componentIdx != null;
+    if (!guestCopyPending || !meta.hostHeld) {
+      const endHostWait = meta.endHostWait;
+      meta.endHostWait = null;
+      endHostWait?.();
+      return;
+    }
+    if (meta.endHostWait || STORE_TRAP.stopped) { return; }
+    const hostWait = new Promise((resolve) => { meta.endHostWait = resolve; });
+    Promise.resolve(_trackHostOperation(() => hostWait, meta.componentIdx)).catch(() => {});
   }
   
   resetPendingBufferMeta() {
@@ -9184,6 +9914,11 @@ class StreamWritableEnd extends StreamEnd {
     _debugLog('[StreamEnd#cancel()]');
     const completeCancel = () => {
       if (this.isDropped()) { return; }
+      // The deferred timer can outlive the cancel it belongs to: host
+      // injection may have completed the copy, the cancel returned,
+      // and the guest started a new read on this end. Only a copy
+      // that is still being cancelled may be cancelled here.
+      if (this.getCopyState() !== StreamEnd.CopyState.CANCELLING_COPY) { return; }
       // Host injection may complete the copy before this deferred
       // cancellation runs. Preserve that completion event instead of
       // cancelling the next operation or starting a duplicate write.
@@ -9195,12 +9930,13 @@ class StreamWritableEnd extends StreamEnd {
       // The deferral is runtime work the guest is waiting on: a task
       // suspended in a synchronous cancel resumes only when it runs.
       // Count it like a host operation so a deadlock check scheduled
-      // before this timer does not report the wait as a deadlock.
+      // before this timer does not report the wait as a deadlock. It
+      // counts for the cancelling instance, whose thread it makes ready.
       _trackHostOperation(() => new Promise((resolve) => {
         setTimeout(() => {
           try { completeCancel(); } finally { resolve(); }
         }, 0);
-      }));
+      }), this.getWaitable().componentIdx());
     } else {
       completeCancel();
     }
@@ -9390,13 +10126,15 @@ class PendingValueQueue {
     return this.push([value]);
   }
   
-  async readSource() {
+  // `componentIdx` is the instance reading the stream.
+  async readSource(componentIdx) {
     if (!this.#sourceReadPromise) {
       this.#sourceReadPromise = (async () => {
         let hostRead;
         let res;
         try {
-          res = await _trackHostOperation(() => (hostRead = this.#readFn()));
+          // (counted for the reading instance, whose threads it may make ready)
+          res = await _trackHostOperation(() => (hostRead = this.#readFn()), componentIdx);
         } catch (err) {
           if (!STORE_TRAP.stopped) { throw err; }
           // Stopping settled this wait, but not the host's read.
@@ -9489,7 +10227,7 @@ function _genStreamHostInjectFn(genArgs) {
     const writeValues = async (writeValues, dropAfterCopy = false) => {
       // The previous injected write's completion event is consumed lazily,
       // and consuming it is what returns the write end to idle. A guest
-      // that issues reads back to back within one slice can start the next
+      // that issues reads back to back within one turn can start the next
       // injected write before that happens, which would fail as a
       // concurrent operation and leave the read with no completion.
       resetWriteEndToIdleFn();
@@ -9527,7 +10265,7 @@ function _genStreamHostInjectFn(genArgs) {
     if (!hasPendingReadBuffer()) { return doNothingFn; }
     if (count === 0) {
       if (pendingValues.length === 0 && !pendingValues.done) {
-        await pendingValues.readSource();
+        await pendingValues.readSource(args.componentIdx);
         if (readEnd.hasPendingEvent() || !hasPendingReadBuffer()) { return doNothingFn; }
       }
       if (pendingValues.length > 0) {
@@ -9548,7 +10286,7 @@ function _genStreamHostInjectFn(genArgs) {
     // once: waiting on the source for more would hold them until it produces
     // again, and a read cancelled meanwhile would strand them
     while (count > 0 && !pendingValues.done && (values.length === 0 || pendingValues.sourceIsSync)) {
-      const appended = await pendingValues.readSource();
+      const appended = await pendingValues.readSource(args.componentIdx);
       if (readEnd.hasPendingEvent()) { return bail(); }
       if (!hasPendingReadBuffer()) { return bail(); }
       drainPendingValues();
@@ -9650,7 +10388,7 @@ function _lowerFlatStream(meta) {
         if (!hostStream) {
           throw new Error(`missing host stream with global rep [${globalRep}]`);
         }
-        waitableIdx = hostStream.getStreamEndWaitableIdx();
+        waitableIdx = hostStream.returnToGuest();
       } else {
         const cstate = getOrCreateAsyncState(componentIdx);
         if (!cstate) {
@@ -9750,6 +10488,16 @@ class HostStream {
   setRep(rep) { this.#rep = rep; }
   getStreamEndWaitableIdx() { return this.#streamEndWaitableIdx; }
   
+  // Hand the end back to the guest it was lifted from: only the guest
+  // can complete a copy on it now.
+  returnToGuest() {
+    getStreamEnd({
+      tableIdx: this.#streamTableIdx,
+      streamEndWaitableIdx: this.#streamEndWaitableIdx,
+    }).clearHostHeld();
+    return this.#streamEndWaitableIdx;
+  }
+  
   createUserStream() {
     if (this.#rep === null) { throw new Error("unexpectedly missing rep for host stream"); }
     
@@ -9761,6 +10509,7 @@ class HostStream {
       throw new WebAssemblyRuntimeError('cannot lift stream after being notified that the writable end dropped');
     }
     if (streamEnd.isInSet()) { throw new WebAssemblyRuntimeError("cannot lift stream while it's in a waitable set"); }
+    streamEnd.markHostHeld();
     
     return new Stream({
       isReadable: streamEnd.isReadable(),
@@ -9897,6 +10646,9 @@ count,
     : 'cannot read from stream after being notified that the writable end dropped';
     throw new WebAssemblyRuntimeError(message);
   }
+  if (!isAsync && streamEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   // Validate before copy's early return for a dropped peer, too.
   const memory = getMemoryFn?.();
@@ -9977,6 +10729,9 @@ count,
     : 'cannot read from stream after being notified that the writable end dropped';
     throw new WebAssemblyRuntimeError(message);
   }
+  if (!isAsync && streamEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   // Validate before copy's early return for a dropped peer, too.
   const memory = getMemoryFn?.();
@@ -10021,6 +10776,12 @@ function streamCancelRead(ctx, streamEndWaitableIdx) {
   if (!(streamEnd instanceof StreamReadableEnd)) { throw new Error('invalid stream end, expected value of type [StreamReadableEnd]'); }
   
   if (!streamEnd.isCopying()) { throw new WebAssemblyRuntimeError('stream end is not copying, cannot cancel'); }
+  if (streamEnd.getWaitable().hasSyncWaiter()) {
+    throw new WebAssemblyRuntimeError("cannot cancel a copy that a synchronous operation is waiting on");
+  }
+  if (!isAsync && streamEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   streamEnd.setCopyState(StreamReadableEnd.CopyState.CANCELLING_COPY);
   
@@ -10049,9 +10810,11 @@ function streamCancelRead(ctx, streamEndWaitableIdx) {
       if (!taskMeta) { throw new Error('missing current task metadata while cancelling a stream copy'); }
       const task = taskMeta.task;
       if (!task) { throw new Error('missing task while cancelling a stream copy'); }
+      const waitable = streamEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return task.suspendUntil({
         readyFn: () => streamEnd.hasPendingEvent(),
-      }).then(finishCancel);
+      }).finally(() => waitable.setSyncWaiter(false)).then(finishCancel);
     }
   }
   
@@ -10069,6 +10832,12 @@ function streamCancelWrite(ctx, streamEndWaitableIdx) {
   if (!(streamEnd instanceof StreamWritableEnd)) { throw new Error('invalid stream end, expected value of type [StreamWritableEnd]'); }
   
   if (!streamEnd.isCopying()) { throw new WebAssemblyRuntimeError('stream end is not copying, cannot cancel'); }
+  if (streamEnd.getWaitable().hasSyncWaiter()) {
+    throw new WebAssemblyRuntimeError("cannot cancel a copy that a synchronous operation is waiting on");
+  }
+  if (!isAsync && streamEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   streamEnd.setCopyState(StreamWritableEnd.CopyState.CANCELLING_COPY);
   
@@ -10097,9 +10866,11 @@ function streamCancelWrite(ctx, streamEndWaitableIdx) {
       if (!taskMeta) { throw new Error('missing current task metadata while cancelling a stream copy'); }
       const task = taskMeta.task;
       if (!task) { throw new Error('missing task while cancelling a stream copy'); }
+      const waitable = streamEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return task.suspendUntil({
         readyFn: () => streamEnd.hasPendingEvent(),
-      }).then(finishCancel);
+      }).finally(() => waitable.setSyncWaiter(false)).then(finishCancel);
     }
   }
   
@@ -10224,6 +10995,16 @@ class HostFuture {
   setRep(rep) { this.#rep = rep; }
   getFutureEndWaitableIdx() { return this.#futureEndWaitableIdx; }
   
+  // Hand the end back to the guest it was lifted from: only the guest
+  // can complete a copy on it now.
+  returnToGuest() {
+    getFutureEnd({
+      tableIdx: this.#futureTableIdx,
+      futureEndWaitableIdx: this.#futureEndWaitableIdx,
+    })?.clearHostHeld();
+    return this.#futureEndWaitableIdx;
+  }
+  
   createUserFuture() {
     if (this.#userFuture) { return this.#userFuture; }
     if (this.#rep === null) { throw new Error("unexpectedly missing rep for host future"); }
@@ -10242,6 +11023,7 @@ class HostFuture {
       throw new WebAssemblyRuntimeError('cannot lift future after previous read succeeded');
     }
     if (futureEnd.isInSet()) { throw new WebAssemblyRuntimeError("cannot lift future while it's in a waitable set"); }
+    futureEnd.markHostHeld();
     
     return futureEnd.promise();
   }
@@ -10331,7 +11113,7 @@ ptr,
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
   if (!task.mayBlock() && !isAsync) {
-    throw new Error('only tasks that may block may call future.futureRead');
+    throw new WebAssemblyRuntimeError('cannot block a synchronous task before returning');
   }
   
   const futureEnd = getFutureEnd({ tableIdx: futureTableIdx, futureEndWaitableIdx });
@@ -10349,6 +11131,9 @@ ptr,
   }
   if (!futureEnd.isIdleState()) {
     throw new WebAssemblyRuntimeError("cannot have concurrent operations active on a future/stream");
+  }
+  if (!isAsync && futureEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
   }
   
   if (futureEnd.hasPendingEvent()) {
@@ -10376,9 +11161,11 @@ ptr,
       return ASYNC_BLOCKED_CODE;
     } else {
       futureEnd.setCopyState(FutureEnd.CopyState.SYNC_COPYING);
+      const waitable = futureEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return task.suspendUntil({
         readyFn: () => futureEnd.hasPendingEvent(),
-      }).then((completed) => {
+      }).finally(() => waitable.setSyncWaiter(false)).then((completed) => {
         // The wait is resumed without the copy's event when the
         // task is torn down (e.g. the store trapped meanwhile).
         if (!completed || !futureEnd.hasPendingEvent()) {
@@ -10439,7 +11226,7 @@ ptr,
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
   if (!task.mayBlock() && !isAsync) {
-    throw new Error('only tasks that may block may call future.futureWrite');
+    throw new WebAssemblyRuntimeError('cannot block a synchronous task before returning');
   }
   
   const futureEnd = getFutureEnd({ tableIdx: futureTableIdx, futureEndWaitableIdx });
@@ -10457,6 +11244,9 @@ ptr,
   }
   if (!futureEnd.isIdleState()) {
     throw new WebAssemblyRuntimeError("cannot have concurrent operations active on a future/stream");
+  }
+  if (!isAsync && futureEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
   }
   
   if (futureEnd.hasPendingEvent()) {
@@ -10484,9 +11274,11 @@ ptr,
       return ASYNC_BLOCKED_CODE;
     } else {
       futureEnd.setCopyState(FutureEnd.CopyState.SYNC_COPYING);
+      const waitable = futureEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return task.suspendUntil({
         readyFn: () => futureEnd.hasPendingEvent(),
-      }).then((completed) => {
+      }).finally(() => waitable.setSyncWaiter(false)).then((completed) => {
         // The wait is resumed without the copy's event when the
         // task is torn down (e.g. the store trapped meanwhile).
         if (!completed || !futureEnd.hasPendingEvent()) {
@@ -10526,12 +11318,18 @@ futureEndWaitableIdx,
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
   const futureEnd = getFutureEnd({ tableIdx: futureTableIdx, futureEndWaitableIdx });
-  if (!futureEnd) { throw new WebAssemblyRuntimeError(`missing future end with idx [${futureEndWaitableIdx}]`); }
+  if (!futureEnd) { throw new WebAssemblyRuntimeError(`missing future end with idx [${futureEndWaitableIdx >>> 0}]`); }
   if (!(futureEnd instanceof FutureReadableEnd)) {
     throw new WebAssemblyRuntimeError('invalid future end, expected value of type [FutureReadableEnd]');
   }
   
   if (!futureEnd.isCopying()) { throw new WebAssemblyRuntimeError('future end is not copying, cannot cancel'); }
+  if (futureEnd.getWaitable().hasSyncWaiter()) {
+    throw new WebAssemblyRuntimeError("cannot cancel a copy that a synchronous operation is waiting on");
+  }
+  if (!isAsync && futureEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   futureEnd.setCopyState(FutureReadableEnd.CopyState.CANCELLING_COPY);
   
@@ -10552,8 +11350,11 @@ futureEndWaitableIdx,
       
       const taskMeta = getCurrentTask(componentIdx);
       if (!taskMeta?.task) { throw new Error('missing current task while cancelling future'); }
+      const waitable = futureEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return taskMeta.task
       .suspendUntil({ readyFn: () => futureEnd.hasPendingEvent() })
+      .finally(() => waitable.setSyncWaiter(false))
       .then(finishCancel);
     }
   }
@@ -10575,12 +11376,18 @@ futureEndWaitableIdx,
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
   const futureEnd = getFutureEnd({ tableIdx: futureTableIdx, futureEndWaitableIdx });
-  if (!futureEnd) { throw new WebAssemblyRuntimeError(`missing future end with idx [${futureEndWaitableIdx}]`); }
+  if (!futureEnd) { throw new WebAssemblyRuntimeError(`missing future end with idx [${futureEndWaitableIdx >>> 0}]`); }
   if (!(futureEnd instanceof FutureWritableEnd)) {
     throw new WebAssemblyRuntimeError('invalid future end, expected value of type [FutureWritableEnd]');
   }
   
   if (!futureEnd.isCopying()) { throw new WebAssemblyRuntimeError('future end is not copying, cannot cancel'); }
+  if (futureEnd.getWaitable().hasSyncWaiter()) {
+    throw new WebAssemblyRuntimeError("cannot cancel a copy that a synchronous operation is waiting on");
+  }
+  if (!isAsync && futureEnd.isInSet()) {
+    throw new WebAssemblyRuntimeError("waitable cannot be used synchronously while added to a waitable set");
+  }
   
   futureEnd.setCopyState(FutureWritableEnd.CopyState.CANCELLING_COPY);
   
@@ -10601,8 +11408,11 @@ futureEndWaitableIdx,
       
       const taskMeta = getCurrentTask(componentIdx);
       if (!taskMeta?.task) { throw new Error('missing current task while cancelling future'); }
+      const waitable = futureEnd.getWaitable();
+      waitable.setSyncWaiter(true);
       return taskMeta.task
       .suspendUntil({ readyFn: () => futureEnd.hasPendingEvent() })
+      .finally(() => waitable.setSyncWaiter(false))
       .then(finishCancel);
     }
   }
@@ -10617,14 +11427,25 @@ function futureDropReadable(ctx, futureEndWaitableIdx) {
   const cstate = getOrCreateAsyncState(componentIdx);
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
-  const futureEnd = removeFutureEndFromTable({
+  const futureEnd = getFutureEnd({
     tableIdx: futureTableIdx,
-    futureWaitableIdx: futureEndWaitableIdx
+    futureEndWaitableIdx
   });
   if (!(futureEnd instanceof FutureReadableEnd)) {
     throw new WebAssemblyRuntimeError('invalid future end, expected [FutureReadableEnd]');
   }
   
+  if (futureEnd.isCopying()) {
+    throw new WebAssemblyRuntimeError('cannot remove busy future');
+  }
+  
+  const removedFutureEnd = removeFutureEndFromTable({
+    tableIdx: futureTableIdx,
+    futureWaitableIdx: futureEndWaitableIdx
+  });
+  if (removedFutureEnd !== futureEnd) {
+    throw new Error('removed future end does not match validated future end');
+  }
   futureEnd.drop();
 }
 
@@ -10635,14 +11456,25 @@ function futureDropWritable(ctx, futureEndWaitableIdx) {
   const cstate = getOrCreateAsyncState(componentIdx);
   if (!cstate.mayLeave) { throw new Error('component instance is not marked as may leave'); }
   
-  const futureEnd = removeFutureEndFromTable({
+  const futureEnd = getFutureEnd({
     tableIdx: futureTableIdx,
-    futureWaitableIdx: futureEndWaitableIdx
+    futureEndWaitableIdx
   });
   if (!(futureEnd instanceof FutureWritableEnd)) {
     throw new WebAssemblyRuntimeError('invalid future end, expected [FutureWritableEnd]');
   }
   
+  if (futureEnd.isCopying()) {
+    throw new WebAssemblyRuntimeError('cannot drop busy future');
+  }
+  
+  const removedFutureEnd = removeFutureEndFromTable({
+    tableIdx: futureTableIdx,
+    futureWaitableIdx: futureEndWaitableIdx
+  });
+  if (removedFutureEnd !== futureEnd) {
+    throw new Error('removed future end does not match validated future end');
+  }
   futureEnd.drop();
 }
 
@@ -10719,6 +11551,13 @@ function _guardTrap(componentIdx, fn, convertsRangeErrors = false) {
     }
   };
 }
+
+const base64Compile = str => WebAssembly.compile(
+typeof Buffer !== 'undefined'
+? Buffer.from(str, 'base64')
+: Uint8Array.from(atob(str), b => b.charCodeAt(0))
+);
+
 
 function clampGuest(i, min, max) {
   if (i < min || i > max) {
@@ -10799,20 +11638,73 @@ function _suspendingImport(componentIdx, fn, syncOnly = false, switchesTask = fa
       return result;
     }
     
-    return (async () => {
-      try {
-        const result = await fn.apply(null, args);
-        // The instance trapped while this stack was suspended: it
-        // must not resume into guest code (Canonical ABI).
-        getOrCreateAsyncState(componentIdx).throwIfInterrupted();
-        return result;
-      } catch (err) {
-        throw _recordTrap(componentIdx, err, convertsRangeErrors);
-      } finally {
+    // A built-in that traps before blocking traps the calling stack at
+    // once, rather than suspending it with a rejected promise that lets
+    // the caller of a not-yet-blocked callee carry on first.
+    let started;
+    try {
+      started = fn.apply(null, args);
+    } catch (err) {
+      CURRENT_TASK_META[componentIdx] = saved;
+      if (!switchesTask) { CURRENT_TASK_META.current = saved; }
+      throw _recordTrap(componentIdx, err, convertsRangeErrors);
+    }
+    
+    // A host import that returns a promise blocks the calling thread.
+    const state = getOrCreateAsyncState(componentIdx);
+    if (callsHost && started !== null && typeof started === 'object' && typeof started.then === 'function') {
+      savedThread?.task.endInitialInvocationOnBlock();
+    }
+    // A result that is not a promise still suspends, as JSPI scheduling expects.
+    const settled = (async () => started)();
+    
+    // The suspended stack resumes in a later job than the one which
+    // settles the promise returned here. The registers must still name
+    // this stack's task when it does, so stacks resume one at a time.
+    let resolveResumption;
+    let rejectResumption;
+    const resumption = new Promise((resolve, reject) => {
+      resolveResumption = resolve;
+      rejectResumption = reject;
+    });
+    
+    // Restore this stack's task and let the stack resume, once every
+    // stack resumed before it has run. Were two stacks released in the
+    // same turn, the second would restore its task before the first had
+    // continued, and the first would run as the second's task.
+    const resume = (deliver) => {
+      const previous = CURRENT_TASK_META.resumed ?? Promise.resolve();
+      CURRENT_TASK_META.resumed = previous.then(() => {
         CURRENT_TASK_META[componentIdx] = saved;
         if (!switchesTask) { CURRENT_TASK_META.current = saved; }
-      }
-    })();
+        try {
+          resolveResumption(deliver());
+        } catch (err) {
+          rejectResumption(_recordTrap(componentIdx, err, convertsRangeErrors));
+        }
+        // The engine reacts to the promise before this does, so the stack
+        // has run until it suspended again or returned by the time this
+        // settles.
+        return resumption.then(() => {}, () => {});
+      });
+    };
+    
+    // Resume once no sync call into another instance holds this
+    // stack back.
+    const release = (deliver) => {
+      state.resumeWhenNotHeld(savedThread?.task, () => resume(deliver));
+    };
+    
+    settled.then(
+    (result) => release(() => {
+      // The instance trapped while this stack was suspended: it
+      // must not resume into guest code (Canonical ABI).
+      state.throwIfInterrupted();
+      return result;
+    }),
+    (err) => release(() => { throw err; }),
+    );
+    return resumption;
   };
 }
 const CONDITIONAL_SUSPENDING_WASM = {};
@@ -10834,9 +11726,8 @@ function _conditionalSuspending2I32ToI32(fast, slow) {
   { '': { fast, slow: new WebAssembly.Suspending(slow) } },
   ).exports.run;
 }
-
-
 STREAM_TABLES[0] = { componentIdx: 0, table: new RepTable() };
+STREAM_TABLES[1] = { componentIdx: 0, table: new RepTable() };
 FUTURE_TABLES[0] = { componentIdx: 0, table: new RepTable() };
 FUTURE_TABLES[1] = { componentIdx: 0, table: new RepTable() };
 FUTURE_TABLES[2] = { componentIdx: 0, table: new RepTable() };
@@ -10844,7 +11735,7 @@ FUTURE_TABLES[3] = { componentIdx: 0, table: new RepTable() };
 let exports0;
 
 const _trampoline3 = function() {
-  _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-u64"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-u64"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -10857,7 +11748,7 @@ const _trampoline3 = function() {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getRandomU64',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -10895,12 +11786,12 @@ const _trampoline3 = function() {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getRandomU64()),
+      fn: () => _trackHostOperation(() => getRandomU64(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -10914,53 +11805,51 @@ const _trampoline3 = function() {
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-u64"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-u64"][Instruction::Return]', {
     funcName: 'get-random-u64',
     paramCount: 1,
     async: false,
     postReturn: false
   });
-  task.resolve([toUint64(ret)]);
+  const taskResult0 = toUint64(ret);
+  task.resolve([taskResult0]);
   task.exit();
-  return toUint64(ret);
+  return taskResult0;
 }
 _trampoline3.fnName = 'wasi:random/random@0.3.0#getRandomU64';
-
 const handleTable1 = [T_FLAG, 0];
 handleTable1._createdReps = new Set();
 handleTable1._componentIdx = 0;
 
-
-const captureTable1= new Map();
+const captureTable1 = new Map();
 let captureCnt1= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable1, captures: captureTable1 });
 HANDLE_TABLES[1] = handleTable1;
-
 const handleTable0 = [T_FLAG, 0];
 handleTable0._createdReps = new Set();
 handleTable0._componentIdx = 0;
 
-
-const captureTable0= new Map();
+const captureTable0 = new Map();
 let captureCnt0= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable0, captures: captureTable0 });
 HANDLE_TABLES[0] = handleTable0;
 
-const _trampoline7 = function(arg0) {
+const _trampoline8 = function(arg0) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-headers"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-headers"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -10973,7 +11862,7 @@ const _trampoline7 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getHeaders',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11011,12 +11900,12 @@ const _trampoline7 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getHeaders()),
+      fn: () => _trackHostOperation(() => rsc0.getHeaders(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11048,12 +11937,13 @@ const _trampoline7 = function(arg0) {
   
   var handle3 = ret[symbolRscHandle];
   if (!handle3) {
+    
     const rep = (ret[symbolRscRep] ?? ++captureCnt0) >>> 0;
     captureTable0.set(rep, ret);
     handle3 = rscTableCreateOwn(handleTable0, rep);
   }
   
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-headers"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-headers"][Instruction::Return]', {
     funcName: '[method]request.get-headers',
     paramCount: 1,
     async: false,
@@ -11063,32 +11953,19 @@ const _trampoline7 = function(arg0) {
   task.exit();
   return handle3;
 }
-_trampoline7.fnName = 'wasi:http/types@0.3.0#getHeaders';
-
+_trampoline8.fnName = 'wasi:http/types@0.3.0#getHeaders';
 const handleTable3 = [T_FLAG, 0];
 handleTable3._createdReps = new Set();
 handleTable3._componentIdx = 0;
 
-
-const captureTable3= new Map();
+const captureTable3 = new Map();
 let captureCnt3= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable3, captures: captureTable3 });
 HANDLE_TABLES[3] = handleTable3;
 
-const _trampoline8 = function(arg0) {
-  var handle1 = arg0;
-  
-  var rep2 = handleTable3[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable3.get(rep2);
-  if (!rsc0) {
-    rsc0 = Object.create(RequestOptions.prototype);
-    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
-    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
-  }
-  
-  curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.clone"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline9 = function() {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[constructor]request-options"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11100,8 +11977,8 @@ const _trampoline8 = function(arg0) {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
       isAsync: false,
-      entryFnName: 'clone',
-      getCallbackFn: () => null,
+      entryFnName: 'new RequestOptions',
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11139,12 +12016,121 @@ const _trampoline8 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.clone()),
+      fn: () => _trackHostOperation(() => new RequestOptions(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  
+  if (!(ret instanceof RequestOptions)) {
+    throw new TypeError('Resource error: Not a valid \"RequestOptions\" resource.');
+  }
+  
+  
+  var handle0 = ret[symbolRscHandle];
+  if (!handle0) {
+    
+    const rep = (ret[symbolRscRep] ?? ++captureCnt3) >>> 0;
+    captureTable3.set(rep, ret);
+    handle0 = rscTableCreateOwn(handleTable3, rep);
+  }
+  
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[constructor]request-options"][Instruction::Return]', {
+    funcName: '[constructor]request-options',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([handle0]);
+  task.exit();
+  return handle0;
+}
+_trampoline9.fnName = 'wasi:http/types@0.3.0#new RequestOptions';
+
+const _trampoline10 = function(arg0) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable3, handle1).rep;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.clone"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'clone',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.clone(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11176,12 +12162,13 @@ const _trampoline8 = function(arg0) {
   
   var handle3 = ret[symbolRscHandle];
   if (!handle3) {
+    
     const rep = (ret[symbolRscRep] ?? ++captureCnt3) >>> 0;
     captureTable3.set(rep, ret);
     handle3 = rscTableCreateOwn(handleTable3, rep);
   }
   
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.clone"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.clone"][Instruction::Return]', {
     funcName: '[method]request-options.clone',
     paramCount: 1,
     async: false,
@@ -11191,32 +12178,137 @@ const _trampoline8 = function(arg0) {
   task.exit();
   return handle3;
 }
-_trampoline8.fnName = 'wasi:http/types@0.3.0#clone';
-
+_trampoline10.fnName = 'wasi:http/types@0.3.0#clone';
 const handleTable2 = [T_FLAG, 0];
 handleTable2._createdReps = new Set();
 handleTable2._componentIdx = 0;
 
-
-const captureTable2= new Map();
+const captureTable2 = new Map();
 let captureCnt2= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable2, captures: captureTable2 });
 HANDLE_TABLES[2] = handleTable2;
 
-const _trampoline9 = function(arg0, arg1) {
+const _trampoline11 = function(arg0) {
   var handle1 = arg0;
   
-  var rep2 = handleTable2[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable2, handle1).rep;
   var rsc0 = captureTable2.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Response.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.set-status-code"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-status-code"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getStatusCode',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.getStatusCode(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-status-code"][Instruction::Return]', {
+    funcName: '[method]response.get-status-code',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  const taskResult3 = toUint16(ret);
+  task.resolve([taskResult3]);
+  task.exit();
+  return taskResult3;
+}
+_trampoline11.fnName = 'wasi:http/types@0.3.0#getStatusCode';
+
+const _trampoline12 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable2, handle1).rep;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.set-status-code"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11229,7 +12321,7 @@ const _trampoline9 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'setStatusCode',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -11266,7 +12358,7 @@ const _trampoline9 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.setStatusCode(clampGuest(arg1, 0, 65535))),
+      fn: () => _trackHostOperation(() => rsc0.setStatusCode(clampGuest(arg1, 0, 65535)), 0),
     })
     ;
     ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
@@ -11304,11 +12396,11 @@ const _trampoline9 = function(arg0, arg1) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant4, valueType: typeof variant4});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant4, valueType: typeof variant4});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.set-status-code"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.set-status-code"][Instruction::Return]', {
     funcName: '[method]response.set-status-code',
     paramCount: 1,
     async: false,
@@ -11318,9 +12410,390 @@ const _trampoline9 = function(arg0, arg1) {
   task.exit();
   return variant4_0;
 }
-_trampoline9.fnName = 'wasi:http/types@0.3.0#setStatusCode';
+_trampoline12.fnName = 'wasi:http/types@0.3.0#setStatusCode';
 
-const _trampoline34 = function(arg0) {
+const _trampoline13 = function(arg0) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable2, handle1).rep;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-headers"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getHeaders',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.getHeaders(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  
+  if (!(ret instanceof Fields)) {
+    throw new TypeError('Resource error: Not a valid \"Headers\" resource.');
+  }
+  
+  
+  var handle3 = ret[symbolRscHandle];
+  if (!handle3) {
+    
+    const rep = (ret[symbolRscRep] ?? ++captureCnt0) >>> 0;
+    captureTable0.set(rep, ret);
+    handle3 = rscTableCreateOwn(handleTable0, rep);
+  }
+  
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]response.get-headers"][Instruction::Return]', {
+    funcName: '[method]response.get-headers',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([handle3]);
+  task.exit();
+  return handle3;
+}
+_trampoline13.fnName = 'wasi:http/types@0.3.0#getHeaders';
+
+const _trampoline14 = function() {
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'now',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => now(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="now"][Instruction::Return]', {
+    funcName: 'now',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  const taskResult0 = toUint64(ret);
+  task.resolve([taskResult0]);
+  task.exit();
+  return taskResult0;
+}
+_trampoline14.fnName = 'wasi:clocks/monotonic-clock@0.3.0#now';
+
+const _trampoline15 = _maybeSyncGenerator(function*(arg0) {
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-until"] [Instruction::CallInterface] (async, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: true,
+      entryFnName: 'waitUntil',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  
+  const started = task.enterHost();
+  if (!started) {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
+  let ret;
+  
+  
+  try {
+    ret = yield  _withGlobalCurrentThreadMetaAsync({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => {
+        const hostRet = waitUntil(BigInt.asUintN(64, BigInt(arg0)));
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }, 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during async call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  task.resolve([ret]); task.exit(); return ret;
+});
+_trampoline15.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitUntil';
+
+const _trampoline16 = _maybeSyncGenerator(function*(arg0) {
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-for"] [Instruction::CallInterface] (async, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: true,
+      entryFnName: 'waitFor',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  
+  const started = task.enterHost();
+  if (!started) {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
+  let ret;
+  
+  
+  try {
+    ret = yield  _withGlobalCurrentThreadMetaAsync({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => {
+        const hostRet = waitFor(BigInt.asUintN(64, BigInt(arg0)));
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }, 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during async call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  task.resolve([ret]); task.exit(); return ret;
+});
+_trampoline16.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitFor';
+
+const _trampoline41 = function(arg0) {
   let variant0;
   switch (arg0) {
     case 0: {
@@ -11341,7 +12814,7 @@ const _trampoline34 = function(arg0) {
       throw new TypeError('invalid variant discriminant for expected');
     }
   }
-  _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11354,7 +12827,7 @@ const _trampoline34 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'exit',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11392,12 +12865,12 @@ const _trampoline34 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => exit(variant0)),
+      fn: () => _trackHostOperation(() => exit(variant0), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11411,7 +12884,7 @@ const _trampoline34 = function(arg0) {
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit"][Instruction::Return]', {
     funcName: 'exit',
     paramCount: 0,
     async: false,
@@ -11420,10 +12893,10 @@ const _trampoline34 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline34.fnName = 'wasi:cli/exit@0.3.0#exit';
+_trampoline41.fnName = 'wasi:cli/exit@0.3.0#exit';
 
-const _trampoline35 = function(arg0) {
-  _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit-with-code"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline42 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit-with-code"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11436,7 +12909,7 @@ const _trampoline35 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'exitWithCode',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11474,12 +12947,12 @@ const _trampoline35 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => exitWithCode(clampGuest(arg0, 0, 255))),
+      fn: () => _trackHostOperation(() => exitWithCode(clampGuest(arg0, 0, 255)), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11493,7 +12966,7 @@ const _trampoline35 = function(arg0) {
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit-with-code"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/exit@0.3.0", function="exit-with-code"][Instruction::Return]', {
     funcName: 'exit-with-code',
     paramCount: 0,
     async: false,
@@ -11502,9 +12975,9 @@ const _trampoline35 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline35.fnName = 'wasi:cli/exit@0.3.0#exitWithCode';
+_trampoline42.fnName = 'wasi:cli/exit@0.3.0#exitWithCode';
 
-const _trampoline36 = function(arg0) {
+const _trampoline43 = function(arg0) {
   
   const streamResult0 = streamNewFromLift({
     componentIdx: 0,
@@ -11516,7 +12989,7 @@ const _trampoline36 = function(arg0) {
     payloadTypeAlign32: 1,
   });
   
-  _debugLog('[iface="wasi:cli/stdout@0.3.0", function="write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:cli/stdout@0.3.0", function="write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11529,7 +13002,7 @@ const _trampoline36 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'writeViaStream',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11567,12 +13040,12 @@ const _trampoline36 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => writeViaStream(streamResult0)),
+      fn: () => _trackHostOperation(() => writeViaStream(streamResult0), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11588,7 +13061,7 @@ const _trampoline36 = function(arg0) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   
   if (!_isFutureLowerableObject(ret)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -11716,7 +13189,7 @@ const _trampoline36 = function(arg0) {
   
   const futureWaitableIdx1 = readEnd1.waitableIdx();
   
-  _debugLog('[iface="wasi:cli/stdout@0.3.0", function="write-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/stdout@0.3.0", function="write-via-stream"][Instruction::Return]', {
     funcName: 'write-via-stream',
     paramCount: 1,
     async: false,
@@ -11726,9 +13199,9 @@ const _trampoline36 = function(arg0) {
   task.exit();
   return futureWaitableIdx1;
 }
-_trampoline36.fnName = 'wasi:cli/stdout@0.3.0#writeViaStream';
+_trampoline43.fnName = 'wasi:cli/stdout@0.3.0#writeViaStream';
 
-const _trampoline37 = function(arg0) {
+const _trampoline44 = function(arg0) {
   
   const streamResult0 = streamNewFromLift({
     componentIdx: 0,
@@ -11740,7 +13213,7 @@ const _trampoline37 = function(arg0) {
     payloadTypeAlign32: 1,
   });
   
-  _debugLog('[iface="wasi:cli/stderr@0.3.0", function="write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:cli/stderr@0.3.0", function="write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11753,7 +13226,7 @@ const _trampoline37 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'writeViaStream$1',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -11791,12 +13264,12 @@ const _trampoline37 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => writeViaStream$1(streamResult0)),
+      fn: () => _trackHostOperation(() => writeViaStream$1(streamResult0), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -11812,7 +13285,7 @@ const _trampoline37 = function(arg0) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   
   if (!_isFutureLowerableObject(ret)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -11940,7 +13413,7 @@ const _trampoline37 = function(arg0) {
   
   const futureWaitableIdx1 = readEnd1.waitableIdx();
   
-  _debugLog('[iface="wasi:cli/stderr@0.3.0", function="write-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/stderr@0.3.0", function="write-via-stream"][Instruction::Return]', {
     funcName: 'write-via-stream',
     paramCount: 1,
     async: false,
@@ -11950,10 +13423,10 @@ const _trampoline37 = function(arg0) {
   task.exit();
   return futureWaitableIdx1;
 }
-_trampoline37.fnName = 'wasi:cli/stderr@0.3.0#writeViaStream$1';
+_trampoline44.fnName = 'wasi:cli/stderr@0.3.0#writeViaStream$1';
 
-const _trampoline38 = function() {
-  _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline45 = function() {
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="get-resolution"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -11965,8 +13438,8 @@ const _trampoline38 = function() {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
       isAsync: false,
-      entryFnName: 'now',
-      getCallbackFn: () => null,
+      entryFnName: 'getResolution',
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12004,12 +13477,12 @@ const _trampoline38 = function() {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => now()),
+      fn: () => _trackHostOperation(() => getResolution(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -12023,20 +13496,21 @@ const _trampoline38 = function() {
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="now"][Instruction::Return]', {
-    funcName: 'now',
+  DEBUG: _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="get-resolution"][Instruction::Return]', {
+    funcName: 'get-resolution',
     paramCount: 1,
     async: false,
     postReturn: false
   });
-  task.resolve([toUint64(ret)]);
+  const taskResult0 = toUint64(ret);
+  task.resolve([taskResult0]);
   task.exit();
-  return toUint64(ret);
+  return taskResult0;
 }
-_trampoline38.fnName = 'wasi:clocks/monotonic-clock@0.3.0#now';
+_trampoline45.fnName = 'wasi:clocks/monotonic-clock@0.3.0#getResolution';
 
-const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
-  _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-until"] [Instruction::CallInterface] (async, @ enter)');
+const _trampoline46 = function() {
+  DEBUG: _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="get-resolution"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -12047,9 +13521,9 @@ const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
   const createTask = () => {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
-      isAsync: true,
-      entryFnName: 'waitUntil',
-      getCallbackFn: () => null,
+      isAsync: false,
+      entryFnName: 'getResolution$1',
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12078,35 +13552,21 @@ const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
     }
   }
   
-  
-  const started = task.enterHost();
-  if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
-      taskID: task.id(),
-      subtaskID: task.getParentSubtask()?.id(),
-    });
-    // (the deadlock detector records why entry was given up on)
-    throw task.isErrored() ?? new Error("failed to enter task");
-  }
-  
+  const started = task.enterSync();
   let ret;
   
   
   try {
-    ret = yield  _withGlobalCurrentThreadMetaAsync({
+    ret = _withGlobalCurrentThreadMeta({
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => {
-        const hostRet = waitUntil(BigInt.asUintN(64, BigInt(arg0)));
-        subtask?.setHostPendingResult(hostRet);
-        return hostRet;
-      }),
+      fn: () => _trackHostOperation(() => getResolution$1(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during async call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -12120,119 +13580,38 @@ const _trampoline39 = _maybeSyncGenerator(function*(arg0) {
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  task.resolve([ret]); task.exit(); return ret;
-});
-_trampoline39.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitUntil';
-
-const _trampoline40 = _maybeSyncGenerator(function*(arg0) {
-  _debugLog('[iface="wasi:clocks/monotonic-clock@0.3.0", function="wait-for"] [Instruction::CallInterface] (async, @ enter)');
-  const hostProvided = true;
-  
-  let parentTask;
-  let task;
-  let threadID;
-  let subtask;
-  
-  const createTask = () => {
-    ({ task, threadID } = createNewCurrentImplicitThread({
-      componentIdx: -1,
-      isAsync: true,
-      entryFnName: 'waitFor',
-      getCallbackFn: () => null,
-      callbackFnName: null,
-      errHandling: 'none',
-      callingWasmExport: false,
-    }));
-  };
-  
-  taskCreation: {
-    parentTask = getCurrentTask(
-    0,
-    _getGlobalCurrentThreadMeta(0)?.taskID,
-    )?.task;
-    
-    if (!parentTask) {
-      createTask();
-      break taskCreation;
-    }
-    
-    createTask();
-    
-    if (hostProvided) {
-      subtask = parentTask.getLatestSubtask();
-      if (!subtask) {
-        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
-      }
-      task.setParentSubtask(subtask);
-    }
-  }
-  
-  
-  const started = task.enterHost();
-  if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
-      taskID: task.id(),
-      subtaskID: task.getParentSubtask()?.id(),
-    });
-    // (the deadlock detector records why entry was given up on)
-    throw task.isErrored() ?? new Error("failed to enter task");
-  }
-  
-  let ret;
-  
-  
-  try {
-    ret = yield  _withGlobalCurrentThreadMetaAsync({
-      componentIdx: task.componentIdx(),
-      taskID: task.id(),
-      threadID,
-      fn: () => _trackHostOperation(() => {
-        const hostRet = waitFor(BigInt.asUintN(64, BigInt(arg0)));
-        subtask?.setHostPendingResult(hostRet);
-        return hostRet;
-      }),
-    })
-    ;
-  } catch (err) {
-    
-    _debugLog('[Instruction::CallInterface] error during async call', {
-      taskID: task.id(),
-      subtaskID: task.getParentSubtask()?.id(),
-      err,
-    });
-    getOrCreateAsyncState(0).markTrapped(err);
-    task.setErrored(err);
-    task.reject(err);
-    task.exit();
-    throw err;
-    
-  }
-  
-  getOrCreateAsyncState(0).throwIfInterrupted();
-  task.resolve([ret]); task.exit(); return ret;
-});
-_trampoline40.fnName = 'wasi:clocks/monotonic-clock@0.3.0#waitFor';
-
+  DEBUG: _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="get-resolution"][Instruction::Return]', {
+    funcName: 'get-resolution',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  const taskResult0 = toUint64(ret);
+  task.resolve([taskResult0]);
+  task.exit();
+  return taskResult0;
+}
+_trampoline46.fnName = 'wasi:clocks/system-clock@0.3.0#getResolution$1';
 const handleTable6 = [T_FLAG, 0];
 handleTable6._createdReps = new Set();
 handleTable6._componentIdx = 0;
 
-
-const captureTable6= new Map();
+const captureTable6 = new Map();
 let captureCnt6= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable6, captures: captureTable6 });
 HANDLE_TABLES[6] = handleTable6;
 
-const _trampoline41 = function(arg0, arg1, arg2) {
+const _trampoline47 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
@@ -12247,7 +13626,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
     payloadTypeAlign32: 1,
   });
   
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.write-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -12260,7 +13639,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'writeViaStream',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12298,12 +13677,12 @@ const _trampoline41 = function(arg0, arg1, arg2) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.writeViaStream(streamResult3, BigInt.asUintN(64, BigInt(arg2)))),
+      fn: () => _trackHostOperation(() => rsc0.writeViaStream(streamResult3, BigInt.asUintN(64, BigInt(arg2))), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -12329,7 +13708,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
   curResourceBorrows = [];
   
   if (!_isFutureLowerableObject(ret)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -12419,7 +13798,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -12479,7 +13858,7 @@ const _trampoline41 = function(arg0, arg1, arg2) {
   
   const futureWaitableIdx4 = readEnd4.waitableIdx();
   
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.write-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.write-via-stream"][Instruction::Return]', {
     funcName: '[method]descriptor.write-via-stream',
     paramCount: 1,
     async: false,
@@ -12489,17 +13868,18 @@ const _trampoline41 = function(arg0, arg1, arg2) {
   task.exit();
   return futureWaitableIdx4;
 }
-_trampoline41.fnName = 'wasi:filesystem/types@0.3.0#writeViaStream';
+_trampoline47.fnName = 'wasi:filesystem/types@0.3.0#writeViaStream';
 
-const _trampoline42 = function(arg0, arg1) {
+const _trampoline48 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
@@ -12514,7 +13894,7 @@ const _trampoline42 = function(arg0, arg1) {
     payloadTypeAlign32: 1,
   });
   
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.append-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.append-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -12527,7 +13907,7 @@ const _trampoline42 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'appendViaStream',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12565,12 +13945,12 @@ const _trampoline42 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.appendViaStream(streamResult3)),
+      fn: () => _trackHostOperation(() => rsc0.appendViaStream(streamResult3), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -12596,7 +13976,7 @@ const _trampoline42 = function(arg0, arg1) {
   curResourceBorrows = [];
   
   if (!_isFutureLowerableObject(ret)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { ret});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -12686,7 +14066,7 @@ const _trampoline42 = function(arg0, arg1) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -12746,7 +14126,7 @@ const _trampoline42 = function(arg0, arg1) {
   
   const futureWaitableIdx4 = readEnd4.waitableIdx();
   
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.append-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.append-via-stream"][Instruction::Return]', {
     funcName: '[method]descriptor.append-via-stream',
     paramCount: 1,
     async: false,
@@ -12756,25 +14136,191 @@ const _trampoline42 = function(arg0, arg1) {
   task.exit();
   return futureWaitableIdx4;
 }
-_trampoline42.fnName = 'wasi:filesystem/types@0.3.0#appendViaStream';
+_trampoline48.fnName = 'wasi:filesystem/types@0.3.0#appendViaStream';
 let exports1;
 let memory0;
 let realloc0;
 let realloc0Async;
 
-const _trampoline43 = function(arg0, arg1) {
+const _trampoline49 = function(arg0, arg1, arg2, arg3, arg4) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-authority"] [Instruction::CallInterface] (sync, @ enter)');
+  let variant5;
+  switch (arg1) {
+    case 0: {
+      variant5 = undefined;
+      break;
+    }
+    case 1: {
+      let variant4;
+      switch (arg2) {
+        case 0: {
+          variant4= {
+            tag: 'HTTP',
+          };
+          break;
+        }
+        case 1: {
+          variant4= {
+            tag: 'HTTPS',
+          };
+          break;
+        }
+        case 2: {
+          var ptr3 = (arg3 >>> 0) >>> 0;
+          var len3 = arg4 >>> 0;
+          
+          var buffer3 = memory0.buffer;
+          if (ptr3 + len3 * 1 > buffer3.byteLength) {
+            throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+          }
+          
+          var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer3, ptr3, len3));
+          variant4= {
+            tag: 'other',
+            val: result3
+          };
+          break;
+        }
+        default: {
+          throw new TypeError('invalid variant discriminant for Scheme');
+        }
+      }
+      variant5 = variant4;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-scheme"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setScheme',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet6 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setScheme(variant5), 0),
+    })
+    ;
+    ret = hostRet6 !== null && typeof hostRet6 === 'object' && (hostRet6.tag === 'ok' || hostRet6.tag === 'err')
+    ? hostRet6
+    : { tag: 'ok', val: hostRet6};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant7 = ret;
+  let variant7_0;
+  switch (variant7.tag) {
+    case 'ok': {
+      const e = variant7.val;
+      variant7_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant7.val;
+      variant7_0 = 1;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant7, valueType: typeof variant7});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-scheme"][Instruction::Return]', {
+    funcName: '[method]request.set-scheme',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant7_0]);
+  task.exit();
+  return variant7_0;
+}
+_trampoline49.fnName = 'wasi:http/types@0.3.0#setScheme';
+
+const _trampoline50 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-authority"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -12787,7 +14333,7 @@ const _trampoline43 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getAuthority',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12825,12 +14371,12 @@ const _trampoline43 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getAuthority()),
+      fn: () => _trackHostOperation(() => rsc0.getAuthority(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -12861,38 +14407,14 @@ const _trampoline43 = function(arg0, arg1) {
     const e = variant4;
     dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 1, true);
     
-    var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
+    var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
     var ptr3= encodeRes.ptr;
     var len3 = encodeRes.len;
     
     dataView(memory0).setUint32(((arg1 >>> 0)) + 8, len3, true);
     dataView(memory0).setUint32(((arg1 >>> 0)) + 4, ptr3, true);
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-authority"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-authority"][Instruction::Return]', {
     funcName: '[method]request.get-authority',
     paramCount: 0,
     async: false,
@@ -12901,21 +14423,162 @@ const _trampoline43 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline43.fnName = 'wasi:http/types@0.3.0#getAuthority';
+_trampoline50.fnName = 'wasi:http/types@0.3.0#getAuthority';
 
-const _trampoline44 = function(arg0, arg1) {
+const _trampoline51 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-options"] [Instruction::CallInterface] (sync, @ enter)');
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      var buffer3 = memory0.buffer;
+      if (ptr3 + len3 * 1 > buffer3.byteLength) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer3, ptr3, len3));
+      variant4 = result3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-authority"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setAuthority',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setAuthority(variant4), 0),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-authority"][Instruction::Return]', {
+    funcName: '[method]request.set-authority',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline51.fnName = 'wasi:http/types@0.3.0#setAuthority';
+
+const _trampoline52 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-options"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -12928,7 +14591,7 @@ const _trampoline44 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getOptions',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -12966,12 +14629,12 @@ const _trampoline44 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getOptions()),
+      fn: () => _trackHostOperation(() => rsc0.getOptions(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -13009,6 +14672,7 @@ const _trampoline44 = function(arg0, arg1) {
     
     var handle3 = e[symbolRscHandle];
     if (!handle3) {
+      
       const rep = (e[symbolRscRep] ?? ++captureCnt3) >>> 0;
       captureTable3.set(rep, e);
       handle3 = rscTableCreateOwn(handleTable3, rep);
@@ -13016,7 +14680,7 @@ const _trampoline44 = function(arg0, arg1) {
     
     dataView(memory0).setInt32(((arg1 >>> 0)) + 4, handle3, true);
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-options"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-options"][Instruction::Return]', {
     funcName: '[method]request.get-options',
     paramCount: 0,
     async: false,
@@ -13025,17 +14689,18 @@ const _trampoline44 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline44.fnName = 'wasi:http/types@0.3.0#getOptions';
+_trampoline52.fnName = 'wasi:http/types@0.3.0#getOptions';
 
-const _trampoline45 = function(arg0, arg1, arg2) {
+const _trampoline53 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   else {
@@ -13045,7 +14710,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   
   const futureResult3 = futureNewFromLift({
     componentIdx: 0,
-    futureTableIdx: 1,
+    futureTableIdx: 2,
     futureEndWaitableIdx: arg1,
     payloadLiftFn: 
     _liftFlatResult({
@@ -13636,7 +15301,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
     payloadTypeAlign32: 8,
   });
   
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.consume-body"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.consume-body"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -13649,7 +15314,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'Request.consumeBody',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -13687,12 +15352,12 @@ const _trampoline45 = function(arg0, arg1, arg2) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => Request.consumeBody(rsc0, futureResult3)),
+      fn: () => _trackHostOperation(() => Request.consumeBody(rsc0, futureResult3), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -13711,7 +15376,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   if (!(symbolAsyncIterator in tuple4_0)
   && !(symbolIterator in tuple4_0)
   && !(tuple4_0 instanceof _PlatformReadableStream)) {
-    _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple4_0});
+    DEBUG: _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple4_0});
     throw new Error('unrecognized stream object (no supported stream protocol)');
   }
   
@@ -13752,7 +15417,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   dataView(memory0).setInt32(((arg2 >>> 0)) + 0, streamWaitableIdx5, true);
   
   if (!_isFutureLowerableObject(tuple4_1)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple4_1});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple4_1});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -13780,7 +15445,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
       readEnd,
       readEndWaitableIdx
     } = createFuture(cstate6, {
-      tableIdx: 2,
+      tableIdx: 1,
       elemMeta: {
         liftFn: 
         _liftFlatResult({
@@ -13794,7 +15459,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
               classNameFn: () => Fields,
               createResourceFn: 
               (handle) => {
-                const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+                const rep = handleTable0[handle * 2 + 1] % T_OWN;
                 let resourceObj = captureTable0.get(rep);
                 if (!resourceObj) {
                   resourceObj = Object.create(Fields.prototype);
@@ -14429,7 +16094,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
           variantFlatCount: 8,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(3))',
+        payloadTypeName: 'Result(TypeResultIndex(2))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -14459,7 +16124,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
     future6[NESTED_FUTURE_SYMBOL] = meta6;
     future6.readEndWaitableIdx = readEndWaitableIdx;
     future6.writeEndWaitableIdx = writeEndWaitableIdx;
-    future6.futureTableIdx = 2;
+    future6.futureTableIdx = 1;
     future6.componentIdx = 0;
     future6.then = async (resolve, reject) => {
       let p;
@@ -14490,7 +16155,7 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   const futureWaitableIdx6 = readEnd6.waitableIdx();
   
   dataView(memory0).setInt32(((arg2 >>> 0)) + 4, futureWaitableIdx6, true);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.consume-body"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.consume-body"][Instruction::Return]', {
     funcName: '[static]request.consume-body',
     paramCount: 0,
     async: false,
@@ -14499,17 +16164,504 @@ const _trampoline45 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline45.fnName = 'wasi:http/types@0.3.0#Request.consumeBody';
+_trampoline53.fnName = 'wasi:http/types@0.3.0#Request.consumeBody';
 
-const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
+const _trampoline54 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable3, handle1).rep;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-connect-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setConnectTimeout',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setConnectTimeout(variant3), 0),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-connect-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-connect-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline54.fnName = 'wasi:http/types@0.3.0#setConnectTimeout';
+
+const _trampoline55 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable3, handle1).rep;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-first-byte-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setFirstByteTimeout',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setFirstByteTimeout(variant3), 0),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-first-byte-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-first-byte-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline55.fnName = 'wasi:http/types@0.3.0#setFirstByteTimeout';
+
+const _trampoline56 = function(arg0, arg1, arg2, arg3) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable3, handle1).rep;
+  var rsc0 = captureTable3.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(RequestOptions.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  let variant3;
+  switch (arg1) {
+    case 0: {
+      variant3 = undefined;
+      break;
+    }
+    case 1: {
+      variant3 = BigInt.asUintN(64, BigInt(arg2));
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-between-bytes-timeout"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setBetweenBytesTimeout',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet4 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setBetweenBytesTimeout(variant3), 0),
+    })
+    ;
+    ret = hostRet4 !== null && typeof hostRet4 === 'object' && (hostRet4.tag === 'ok' || hostRet4.tag === 'err')
+    ? hostRet4
+    : { tag: 'ok', val: hostRet4};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant8 = ret;
+  switch (variant8.tag) {
+    case 'ok': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 0, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant8.val;
+      dataView(memory0).setInt8(((arg3 >>> 0)) + 0, 1, true);
+      var variant7 = e;
+      switch (variant7.tag) {
+        case 'not-supported': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 0, true);
+          break;
+        }
+        case 'immutable': {
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 1, true);
+          break;
+        }
+        case 'other': {
+          const e = variant7.val;
+          dataView(memory0).setInt8(((arg3 >>> 0)) + 4, 2, true);
+          var variant6 = e;
+          if (variant6 === null || variant6=== undefined) {
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 0, true);
+          } else {
+            const e = variant6;
+            dataView(memory0).setInt8(((arg3 >>> 0)) + 8, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr5= encodeRes.ptr;
+            var len5 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 16, len5, true);
+            dataView(memory0).setUint32(((arg3 >>> 0)) + 12, ptr5, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant7.tag)}\` (received \`${variant7}\`) specified for \`RequestOptionsError\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request-options.set-between-bytes-timeout"][Instruction::Return]', {
+    funcName: '[method]request-options.set-between-bytes-timeout',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline56.fnName = 'wasi:http/types@0.3.0#setBetweenBytesTimeout';
+
+const _trampoline57 = function(arg0, arg1, arg2, arg3, arg4) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable0, handle1).rep;
   var rsc0 = captureTable0.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Fields.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   else {
@@ -14544,7 +16696,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   
   const futureResult5 = futureNewFromLift({
     componentIdx: 0,
-    futureTableIdx: 2,
+    futureTableIdx: 1,
     futureEndWaitableIdx: arg3,
     payloadLiftFn: 
     _liftFlatResult({
@@ -14558,7 +16710,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
           classNameFn: () => Fields,
           createResourceFn: 
           (handle) => {
-            const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+            const rep = handleTable0[handle * 2 + 1] % T_OWN;
             let resourceObj = captureTable0.get(rep);
             if (!resourceObj) {
               resourceObj = Object.create(Fields.prototype);
@@ -15197,7 +17349,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
     payloadTypeAlign32: 8,
   });
   
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.new"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.new"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -15210,7 +17362,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'Response.new',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -15248,12 +17400,12 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => Response.new(rsc0, variant4, futureResult5)),
+      fn: () => _trackHostOperation(() => Response.new(rsc0, variant4, futureResult5), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -15276,6 +17428,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   
   var handle7 = tuple6_0[symbolRscHandle];
   if (!handle7) {
+    
     const rep = (tuple6_0[symbolRscRep] ?? ++captureCnt2) >>> 0;
     captureTable2.set(rep, tuple6_0);
     handle7 = rscTableCreateOwn(handleTable2, rep);
@@ -15284,7 +17437,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   dataView(memory0).setInt32(((arg4 >>> 0)) + 0, handle7, true);
   
   if (!_isFutureLowerableObject(tuple6_1)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple6_1});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple6_1});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -15312,7 +17465,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
       readEnd,
       readEndWaitableIdx
     } = createFuture(cstate8, {
-      tableIdx: 1,
+      tableIdx: 2,
       elemMeta: {
         liftFn: 
         _liftFlatResult({
@@ -15899,7 +18052,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
           variantFlatCount: 8,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(2))',
+        payloadTypeName: 'Result(TypeResultIndex(3))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -15929,7 +18082,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
     future8[NESTED_FUTURE_SYMBOL] = meta8;
     future8.readEndWaitableIdx = readEndWaitableIdx;
     future8.writeEndWaitableIdx = writeEndWaitableIdx;
-    future8.futureTableIdx = 1;
+    future8.futureTableIdx = 2;
     future8.componentIdx = 0;
     future8.then = async (resolve, reject) => {
       let p;
@@ -15960,7 +18113,7 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   const futureWaitableIdx8 = readEnd8.waitableIdx();
   
   dataView(memory0).setInt32(((arg4 >>> 0)) + 4, futureWaitableIdx8, true);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.new"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.new"][Instruction::Return]', {
     funcName: '[static]response.new',
     paramCount: 0,
     async: false,
@@ -15969,9 +18122,1484 @@ const _trampoline46 = function(arg0, arg1, arg2, arg3, arg4) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline46.fnName = 'wasi:http/types@0.3.0#Response.new';
+_trampoline57.fnName = 'wasi:http/types@0.3.0#Response.new';
 
-const _trampoline47 = function(arg0, arg1, arg2) {
+const _trampoline58 = function(arg0, arg1, arg2) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable2, handle1).rep;
+  var rsc0 = captureTable2.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Response.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  else {
+    captureTable2.delete(rep2);
+  }
+  rscTableRemove(handleTable2, handle1);
+  
+  const futureResult3 = futureNewFromLift({
+    componentIdx: 0,
+    futureTableIdx: 2,
+    futureEndWaitableIdx: arg1,
+    payloadLiftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    payloadLowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', null, 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
+    payloadTypeSize32: 40,
+    payloadTypeAlign32: 8,
+  });
+  
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.consume-body"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'Response.consumeBody',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => Response.consumeBody(rsc0, futureResult3), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var [tuple4_0, tuple4_1] = ret;
+  
+  if (!(symbolAsyncIterator in tuple4_0)
+  && !(symbolIterator in tuple4_0)
+  && !(tuple4_0 instanceof _PlatformReadableStream)) {
+    DEBUG: _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple4_0});
+    throw new Error('unrecognized stream object (no supported stream protocol)');
+  }
+  
+  const cstate5 = getOrCreateAsyncState(0);
+  if (!cstate5) { throw new Error(`missing component state for component [0]`); }
+  
+  const { writeEnd: hostWriteEnd5, readEnd: readEnd5 } = createStream(cstate5, {
+    tableIdx: 0,
+    elemMeta: {
+      liftFn: _liftFlatU8,
+      lowerFn: _lowerFlatU8,
+      payloadTypeName: 'U8',
+      isNone: false,
+      isNumeric: true,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 1,
+      align32: 1,
+      size32: 1,
+      // TODO(feat): facilitate non utf8 string encoding for lowered streams
+      stringEncoding: 'utf8',
+      getReallocFn: undefined,
+    },
+  });
+  
+  const readFn5 = _genReadFnFromLowerableStream(tuple4_0);
+  
+  const hostInjectFn5 = _genStreamHostInjectFn({
+    readFn: readFn5,
+    hostWriteEnd: hostWriteEnd5,
+    readEnd: readEnd5,
+  });
+  readEnd5.setHostInjectFn(hostInjectFn5);
+  readEnd5.setHostDropFn(readFn5.drop);
+  
+  const streamWaitableIdx5 = readEnd5.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg2 >>> 0)) + 0, streamWaitableIdx5, true);
+  
+  if (!_isFutureLowerableObject(tuple4_1)) {
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple4_1});
+    throw new Error('unrecognized future object (not Promise/Thenable)');
+  }
+  
+  const cstate6 = getOrCreateAsyncState(0);
+  if (!cstate6) {
+    throw new Error(`missing component state for component [0]`);
+  }
+  
+  // TODO(feat): facilitate non utf8 string encoding for lowered futures
+  const stringEncoding6= 'utf8';
+  
+  let outermostReadEnd6;
+  let futuresList6= [];
+  let future6 = tuple4_1;
+  let nextFuture6;
+  let openedCount6= -1;
+  // Lower exactly this future layer. If its payload is another
+  // future, elemMeta.lowerFn recursively creates that endpoint.
+  let futureNestingLevel6= 0;
+  
+  while (futureNestingLevel6>= 0) {
+    const {
+      writeEnd,
+      writeEndWaitableIdx,
+      readEnd,
+      readEndWaitableIdx
+    } = createFuture(cstate6, {
+      tableIdx: 1,
+      elemMeta: {
+        liftFn: 
+        _liftFlatResult({
+          caseMetas: [['ok', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatOwn({
+              componentIdx: 0,
+              tableIdx: 0,
+              classNameFn: () => Fields,
+              createResourceFn: 
+              (handle) => {
+                const rep = handleTable0[handle * 2 + 1] % T_OWN;
+                let resourceObj = captureTable0.get(rep);
+                if (!resourceObj) {
+                  resourceObj = Object.create(Fields.prototype);
+                  Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+                  Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+                } else {
+                  captureTable0.delete(rep);
+                }
+                rscTableRemove(handleTable0, handle);
+                return resourceObj;
+              }
+              ,
+            })
+            , 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+            caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['infoCode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 2, 1],['alertMessage', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                variantPayloadFlatTypes: ['i32','i32'],
+                payloadMaybeNull: false,
+              })
+              , 12, 4],['fieldSize', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                variantPayloadFlatTypes: ['i32'],
+                payloadMaybeNull: false,
+              })
+              , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+            variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+          } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+          variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+        })
+        ,
+        lowerFn: 
+        _lowerFlatResult({
+          caseMetas: [
+          [ 'ok', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatOwn({
+              componentIdx: 0,
+              tableIdx: 0,
+              lowerFn: 
+              function lowerImportedOwnedHost_Fields(obj) {
+                if (!(obj instanceof Fields)) {
+                  throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+                }
+                let handle = obj[symbolRscHandle];
+                if (!handle) {
+                  const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+                  captureTable0.set(rep, obj);
+                  handle = rscTableCreateOwn(handleTable0, rep);
+                }
+                return handle;
+              }
+              ,
+            }), 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 40, 8, 8 ],
+          [ 'err', _lowerFlatVariant({
+            caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['infoCode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU16, 2, 2, 1],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU8, 1, 1, 1],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 2, 1 ],['alertMessage', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-header-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatStringAny, 8, 4, 2],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                payloadMaybeNull: false,
+              })
+              , 12, 4 ],['fieldSize', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatU32, 4, 4, 1],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                payloadMaybeNull: false,
+              })
+              , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+          } ), 40, 8, 8 ],
+          ],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+        })
+        ,
+        payloadTypeName: 'Result(TypeResultIndex(2))',
+        isNone: false,
+        isNumeric: false,
+        isBorrowed: false,
+        isAsyncValue: false,
+        flatCount: 8,
+        align32: 8,
+        size32: 40,
+        stringEncoding: stringEncoding6,
+        getReallocFn: undefined,
+      }
+    });
+    
+    const hostInjectFn6 = _genFutureHostInjectFn({
+      promise: future6,
+      stringEncoding: stringEncoding6,
+      hostWriteEnd: writeEnd,
+    });
+    readEnd.setHostInjectFn(hostInjectFn6);
+    
+    const meta6= {
+      isInnermost: futureNestingLevel6 === 0,
+      level: futureNestingLevel6,
+    };
+    
+    const innerFuture = future6;
+    future6= { };
+    future6[NESTED_FUTURE_SYMBOL] = meta6;
+    future6.readEndWaitableIdx = readEndWaitableIdx;
+    future6.writeEndWaitableIdx = writeEndWaitableIdx;
+    future6.futureTableIdx = 1;
+    future6.componentIdx = 0;
+    future6.then = async (resolve, reject) => {
+      let p;
+      if (openedCount6 === 0) {
+        p = innerFuture;
+      } else {
+        openedCount6++;
+        p = futuresList6[futuresList6.length - (openedCount6+ 1)];
+      }
+      
+      try {
+        resolve(await p);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    
+    outermostReadEnd6= readEnd;
+    
+    futuresList6.push(future6);
+    futureNestingLevel6--;
+  }
+  
+  const readEnd6 = outermostReadEnd6;
+  
+  // TODO: need to *lower* the internal future???
+  
+  const futureWaitableIdx6 = readEnd6.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg2 >>> 0)) + 4, futureWaitableIdx6, true);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]response.consume-body"][Instruction::Return]', {
+    funcName: '[static]response.consume-body',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline58.fnName = 'wasi:http/types@0.3.0#Response.consumeBody';
+
+const _trampoline59 = function(arg0, arg1, arg2) {
   var len2 = arg1;
   var base2 = (arg0 >>> 0) >>> 0;
   if (base2 < 0 || len2 < 0 || len2 > 16777215 || base2 > memory0.buffer.byteLength || len2 > Math.floor((memory0.buffer.byteLength - base2) / 16)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
@@ -15982,19 +19610,20 @@ const _trampoline47 = function(arg0, arg1, arg2) {
     var ptr0 = dataView(memory0).getUint32((base) + 0, true) >>> 0;
     var len0 = dataView(memory0).getUint32((base) + 4, true) >>> 0;
     
-    if (ptr0 > memory0.buffer.byteLength || len0 > Math.floor((memory0.buffer.byteLength - ptr0) / 1)) {
+    var buffer0 = memory0.buffer;
+    if (ptr0 + len0 * 1 > buffer0.byteLength) {
       throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
     }
     
-    var result0 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr0, len0));
+    var result0 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer0, ptr0, len0));
     var ptr1 = dataView(memory0).getUint32((base) + 8, true) >>> 0;
     var len1 = dataView(memory0).getUint32((base) + 12, true);
     if (ptr1 < 0 || len1 < 0 || len1 > 268435455 || ptr1 > memory0.buffer.byteLength || len1 > Math.floor((memory0.buffer.byteLength - ptr1) / 1)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
     if (ptr1 % 1 !== 0) throw new TypeError(`list pointer [${ptr1}] is not aligned to 1`);
-    var result1 = new Uint8Array(memory0.buffer.slice(ptr1, ptr1 + len1 * 1));
+    var result1 = new Uint8Array(memory0.buffer, ptr1, len1).slice();
     result2.push([result0, result1]);
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]fields.from-list"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]fields.from-list"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16007,7 +19636,7 @@ const _trampoline47 = function(arg0, arg1, arg2) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'Fields.fromList',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -16044,7 +19673,7 @@ const _trampoline47 = function(arg0, arg1, arg2) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => Fields.fromList(result2)),
+      fn: () => _trackHostOperation(() => Fields.fromList(result2), 0),
     })
     ;
     ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
@@ -16069,6 +19698,7 @@ const _trampoline47 = function(arg0, arg1, arg2) {
       
       var handle4 = e[symbolRscHandle];
       if (!handle4) {
+        
         const rep = (e[symbolRscRep] ?? ++captureCnt0) >>> 0;
         captureTable0.set(rep, e);
         handle4 = rscTableCreateOwn(handleTable0, rep);
@@ -16109,31 +19739,7 @@ const _trampoline47 = function(arg0, arg1, arg2) {
             const e = variant6;
             dataView(memory0).setInt8(((arg2 >>> 0)) + 8, 1, true);
             
-            var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
             var ptr5= encodeRes.ptr;
             var len5 = encodeRes.len;
             
@@ -16150,11 +19756,11 @@ const _trampoline47 = function(arg0, arg1, arg2) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[static]fields.from-list"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]fields.from-list"][Instruction::Return]', {
     funcName: '[static]fields.from-list',
     paramCount: 0,
     async: false,
@@ -16163,29 +19769,31 @@ const _trampoline47 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline47.fnName = 'wasi:http/types@0.3.0#Fields.fromList';
+_trampoline59.fnName = 'wasi:http/types@0.3.0#Fields.fromList';
 
-const _trampoline48 = function(arg0, arg1, arg2, arg3) {
+const _trampoline60 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable0, handle1).rep;
   var rsc0 = captureTable0.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Fields.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
   var ptr3 = (arg1 >>> 0) >>> 0;
   var len3 = arg2 >>> 0;
   
-  if (ptr3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - ptr3) / 1)) {
+  var buffer3 = memory0.buffer;
+  if (ptr3 + len3 * 1 > buffer3.byteLength) {
     throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
   }
   
-  var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr3, len3));
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.get"] [Instruction::CallInterface] (sync, @ enter)');
+  var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer3, ptr3, len3));
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.get"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16198,7 +19806,7 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'get',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -16236,12 +19844,12 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.get(result3)),
+      fn: () => _trackHostOperation(() => rsc0.get(result3), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -16267,75 +19875,24 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
   curResourceBorrows = [];
   var vec5 = ret;
   var len5 = vec5.length;
-  var result5 = ((...args) => {
-    const state = getOrCreateAsyncState(0);
-    const previousMayLeave = state.mayLeave;
-    const meta = _getGlobalCurrentThreadMeta(0);
-    const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-    const previousStorage = thread?.storage;
-    if (thread) { thread.storage = [0, 0]; }
-    state.mayLeave = false;
-    const restore = () => {
-      state.mayLeave = previousMayLeave;
-      if (thread) { thread.storage = previousStorage; }
-    };
-    let result;
-    try {
-      result = realloc0(...args);
-    } catch (err) {
-      restore();
-      throw err;
-    }
-    if (result && typeof result.then === 'function') {
-      return Promise.resolve(result).finally(restore);
-    }
-    restore();
-    return result;
-  })(0, 0, 4, len5 * 8);
-  
-  result5>>>= 0;
-  if (result5 % 4 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-  if (result5 > memory0.buffer.byteLength || len5 > Math.floor((memory0.buffer.byteLength - result5) / 8)) {
-    throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  var result5 = realloc0(0, 0, 4, len5 * 8);
+  result5 >>>= 0;
+  if (result5 % 4 !== 0) throw new WebAssemblyRuntimeError('realloc return: result not aligned');
+  {
+    const remaining = memory0.buffer.byteLength - result5;
+    if (remaining < 0 || len5 > Math.floor(remaining / 8)) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
   }
-  
   if (result5 < 0 || len5 < 0 || len5 > 33554431 || result5 > memory0.buffer.byteLength || len5 > Math.floor((memory0.buffer.byteLength - result5) / 8)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
-  for (let i = 0; i < vec5.length; i++) {
+  for (let i = 0; i < len5; i++) {
     const e = vec5[i];
     const base = result5 + i * 8;var val4 = e;
     var len4 = Array.isArray(val4) ? val4.length : val4.byteLength;
-    var ptr4 = ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    })(0, 0, 1, len4 * 1);
-    
-    ptr4>>>= 0;
-    if (ptr4 % 1 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-    if (ptr4 > memory0.buffer.byteLength || len4 > Math.floor((memory0.buffer.byteLength - ptr4) / 1)) {
-      throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+    var ptr4 = realloc0(0, 0, 1, len4 * 1);
+    ptr4 >>>= 0;
+    {
+      const remaining = memory0.buffer.byteLength - ptr4;
+      if (remaining < 0 || len4 > remaining) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
     }
-    
     
     let valData4;
     const valLenBytes4 = len4 * 1;
@@ -16344,7 +19901,7 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
       let offset = 0;
       const dv4 = new DataView(memory0.buffer);
       for (const v of val4) {
-        _requireValidNumericPrimitive.bind(null, 'u8')(v);
+        _requireValidNumericPrimitive('u8', v);
         dv4.setUint8(ptr4+ offset, v, true);
         offset += 1;
       }
@@ -16360,7 +19917,7 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
   }
   dataView(memory0).setUint32(((arg3 >>> 0)) + 4, len5, true);
   dataView(memory0).setUint32(((arg3 >>> 0)) + 0, result5, true);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.get"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.get"][Instruction::Return]', {
     funcName: '[method]fields.get',
     paramCount: 0,
     async: false,
@@ -16369,21 +19926,22 @@ const _trampoline48 = function(arg0, arg1, arg2, arg3) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline48.fnName = 'wasi:http/types@0.3.0#get';
+_trampoline60.fnName = 'wasi:http/types@0.3.0#get';
 
-const _trampoline49 = function(arg0, arg1) {
+const _trampoline61 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable0[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable0, handle1).rep;
   var rsc0 = captureTable0.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Fields.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.copy-all"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.copy-all"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16396,7 +19954,7 @@ const _trampoline49 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'copyAll',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -16434,12 +19992,12 @@ const _trampoline49 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.copyAll()),
+      fn: () => _trackHostOperation(() => rsc0.copyAll(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -16465,68 +20023,19 @@ const _trampoline49 = function(arg0, arg1) {
   curResourceBorrows = [];
   var vec6 = ret;
   var len6 = vec6.length;
-  var result6 = ((...args) => {
-    const state = getOrCreateAsyncState(0);
-    const previousMayLeave = state.mayLeave;
-    const meta = _getGlobalCurrentThreadMeta(0);
-    const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-    const previousStorage = thread?.storage;
-    if (thread) { thread.storage = [0, 0]; }
-    state.mayLeave = false;
-    const restore = () => {
-      state.mayLeave = previousMayLeave;
-      if (thread) { thread.storage = previousStorage; }
-    };
-    let result;
-    try {
-      result = realloc0(...args);
-    } catch (err) {
-      restore();
-      throw err;
-    }
-    if (result && typeof result.then === 'function') {
-      return Promise.resolve(result).finally(restore);
-    }
-    restore();
-    return result;
-  })(0, 0, 4, len6 * 16);
-  
-  result6>>>= 0;
-  if (result6 % 4 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-  if (result6 > memory0.buffer.byteLength || len6 > Math.floor((memory0.buffer.byteLength - result6) / 16)) {
-    throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  var result6 = realloc0(0, 0, 4, len6 * 16);
+  result6 >>>= 0;
+  if (result6 % 4 !== 0) throw new WebAssemblyRuntimeError('realloc return: result not aligned');
+  {
+    const remaining = memory0.buffer.byteLength - result6;
+    if (remaining < 0 || len6 > Math.floor(remaining / 16)) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
   }
-  
   if (result6 < 0 || len6 < 0 || len6 > 16777215 || result6 > memory0.buffer.byteLength || len6 > Math.floor((memory0.buffer.byteLength - result6) / 16)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
-  for (let i = 0; i < vec6.length; i++) {
+  for (let i = 0; i < len6; i++) {
     const e = vec6[i];
     const base = result6 + i * 16;var [tuple3_0, tuple3_1] = e;
     
-    var encodeRes = _utf8AllocateAndEncode(tuple3_0, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
+    var encodeRes = _utf8AllocateAndEncode(tuple3_0, realloc0, memory0);
     var ptr4= encodeRes.ptr;
     var len4 = encodeRes.len;
     
@@ -16534,38 +20043,12 @@ const _trampoline49 = function(arg0, arg1) {
     dataView(memory0).setUint32((base) + 0, ptr4, true);
     var val5 = tuple3_1;
     var len5 = Array.isArray(val5) ? val5.length : val5.byteLength;
-    var ptr5 = ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    })(0, 0, 1, len5 * 1);
-    
-    ptr5>>>= 0;
-    if (ptr5 % 1 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-    if (ptr5 > memory0.buffer.byteLength || len5 > Math.floor((memory0.buffer.byteLength - ptr5) / 1)) {
-      throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+    var ptr5 = realloc0(0, 0, 1, len5 * 1);
+    ptr5 >>>= 0;
+    {
+      const remaining = memory0.buffer.byteLength - ptr5;
+      if (remaining < 0 || len5 > remaining) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
     }
-    
     
     let valData5;
     const valLenBytes5 = len5 * 1;
@@ -16574,7 +20057,7 @@ const _trampoline49 = function(arg0, arg1) {
       let offset = 0;
       const dv5 = new DataView(memory0.buffer);
       for (const v of val5) {
-        _requireValidNumericPrimitive.bind(null, 'u8')(v);
+        _requireValidNumericPrimitive('u8', v);
         dv5.setUint8(ptr5+ offset, v, true);
         offset += 1;
       }
@@ -16590,7 +20073,7 @@ const _trampoline49 = function(arg0, arg1) {
   }
   dataView(memory0).setUint32(((arg1 >>> 0)) + 4, len6, true);
   dataView(memory0).setUint32(((arg1 >>> 0)) + 0, result6, true);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.copy-all"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]fields.copy-all"][Instruction::Return]', {
     funcName: '[method]fields.copy-all',
     paramCount: 0,
     async: false,
@@ -16599,21 +20082,735 @@ const _trampoline49 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline49.fnName = 'wasi:http/types@0.3.0#copyAll';
+_trampoline61.fnName = 'wasi:http/types@0.3.0#copyAll';
 
-const _trampoline50 = function(arg0, arg1) {
+const _trampoline62 = function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
-  var rsc0 = captureTable1.get(rep2);
+  var rep2 = rscTableGet(handleTable0, handle1).rep;
+  var rsc0 = captureTable0.get(rep2);
   if (!rsc0) {
-    rsc0 = Object.create(Request.prototype);
+    rsc0 = Object.create(Fields.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
-  curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-method"] [Instruction::CallInterface] (sync, @ enter)');
+  else {
+    captureTable0.delete(rep2);
+  }
+  rscTableRemove(handleTable0, handle1);
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      
+      const streamResult3 = streamNewFromLift({
+        componentIdx: 0,
+        streamTableIdx: 0,
+        streamEndWaitableIdx: arg2,
+        payloadLiftFn: _liftFlatU8,
+        payloadLowerFn: _lowerFlatU8,
+        payloadTypeSize32: 1,
+        payloadTypeAlign32: 1,
+      });
+      
+      variant4 = streamResult3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  
+  const futureResult5 = futureNewFromLift({
+    componentIdx: 0,
+    futureTableIdx: 1,
+    futureEndWaitableIdx: arg3,
+    payloadLiftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', 
+      _liftFlatOption({
+        caseMetas: [
+        ['none', null, 0, 0, 0, [] ],
+        ['some', _liftFlatOwn({
+          componentIdx: 0,
+          tableIdx: 0,
+          classNameFn: () => Fields,
+          createResourceFn: 
+          (handle) => {
+            const rep = handleTable0[handle * 2 + 1] % T_OWN;
+            let resourceObj = captureTable0.get(rep);
+            if (!resourceObj) {
+              resourceObj = Object.create(Fields.prototype);
+              Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+              Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+            } else {
+              captureTable0.delete(rep);
+            }
+            rscTableRemove(handleTable0, handle);
+            return resourceObj;
+          }
+          ,
+        })
+        , 4, 4, 1, ['i32'] ],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        variantPayloadFlatTypes: ['i32'],
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    payloadLowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatOwn({
+          componentIdx: 0,
+          tableIdx: 0,
+          lowerFn: 
+          function lowerImportedOwnedHost_Fields(obj) {
+            if (!(obj instanceof Fields)) {
+              throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+            }
+            let handle = obj[symbolRscHandle];
+            if (!handle) {
+              const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+              captureTable0.set(rep, obj);
+              handle = rscTableCreateOwn(handleTable0, rep);
+            }
+            return handle;
+          }
+          ,
+        }), 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
+    payloadTypeSize32: 40,
+    payloadTypeAlign32: 8,
+  });
+  
+  let variant9;
+  switch (arg4) {
+    case 0: {
+      variant9 = undefined;
+      break;
+    }
+    case 1: {
+      var handle7 = arg5;
+      
+      var rep8 = rscTableGet(handleTable3, handle7).rep;
+      var rsc6 = captureTable3.get(rep8);
+      if (!rsc6) {
+        rsc6 = Object.create(RequestOptions.prototype);
+        Object.defineProperty(rsc6, symbolRscHandle, { writable: true, value: handle7});
+        Object.defineProperty(rsc6, symbolRscRep, { writable: true, value: rep8});
+        
+      }
+      
+      else {
+        captureTable3.delete(rep8);
+      }
+      rscTableRemove(handleTable3, handle7);
+      variant9 = rsc6;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.new"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16625,8 +20822,8 @@ const _trampoline50 = function(arg0, arg1) {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
       isAsync: false,
-      entryFnName: 'getMethod',
-      getCallbackFn: () => null,
+      entryFnName: 'Request.new',
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -16664,12 +20861,800 @@ const _trampoline50 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getMethod()),
+      fn: () => _trackHostOperation(() => Request.new(rsc0, variant4, futureResult5, variant9), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var [tuple10_0, tuple10_1] = ret;
+  
+  if (!(tuple10_0 instanceof Request)) {
+    throw new TypeError('Resource error: Not a valid \"Request\" resource.');
+  }
+  
+  
+  var handle11 = tuple10_0[symbolRscHandle];
+  if (!handle11) {
+    
+    const rep = (tuple10_0[symbolRscRep] ?? ++captureCnt1) >>> 0;
+    captureTable1.set(rep, tuple10_0);
+    handle11 = rscTableCreateOwn(handleTable1, rep);
+  }
+  
+  dataView(memory0).setInt32(((arg6 >>> 0)) + 0, handle11, true);
+  
+  if (!_isFutureLowerableObject(tuple10_1)) {
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple10_1});
+    throw new Error('unrecognized future object (not Promise/Thenable)');
+  }
+  
+  const cstate12 = getOrCreateAsyncState(0);
+  if (!cstate12) {
+    throw new Error(`missing component state for component [0]`);
+  }
+  
+  // TODO(feat): facilitate non utf8 string encoding for lowered futures
+  const stringEncoding12= 'utf8';
+  
+  let outermostReadEnd12;
+  let futuresList12= [];
+  let future12 = tuple10_1;
+  let nextFuture12;
+  let openedCount12= -1;
+  // Lower exactly this future layer. If its payload is another
+  // future, elemMeta.lowerFn recursively creates that endpoint.
+  let futureNestingLevel12= 0;
+  
+  while (futureNestingLevel12>= 0) {
+    const {
+      writeEnd,
+      writeEndWaitableIdx,
+      readEnd,
+      readEndWaitableIdx
+    } = createFuture(cstate12, {
+      tableIdx: 2,
+      elemMeta: {
+        liftFn: 
+        _liftFlatResult({
+          caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+            caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['infoCode', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 2, 1],['alertMessage', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                variantPayloadFlatTypes: ['i32','i32'],
+                payloadMaybeNull: false,
+              })
+              , 12, 4],['fieldSize', 
+              _liftFlatOption({
+                caseMetas: [
+                ['none', null, 0, 0, 0, [] ],
+                ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                variantPayloadFlatTypes: ['i32'],
+                payloadMaybeNull: false,
+              })
+              , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i64'],
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+            variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+          } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+          variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+        })
+        ,
+        lowerFn: 
+        _lowerFlatResult({
+          caseMetas: [
+          [ 'ok', null, 40, 8, 8 ],
+          [ 'err', _lowerFlatVariant({
+            caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['infoCode', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU16, 2, 2, 1],
+              ],
+              variantSize32: 4,
+              variantAlign32: 2,
+              variantPayloadOffset32: 2,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU8, 1, 1, 1],
+              ],
+              variantSize32: 2,
+              variantAlign32: 1,
+              variantPayloadOffset32: 1,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 2, 1 ],['alertMessage', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-header-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatStringAny, 8, 4, 2],
+                ],
+                variantSize32: 12,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 3,
+                payloadMaybeNull: false,
+              })
+              , 12, 4 ],['fieldSize', 
+              _lowerFlatOption({
+                caseMetas: [
+                [ 'none', null, 0, 0, 0 ],
+                [ 'some', _lowerFlatU32, 4, 4, 1],
+                ],
+                variantSize32: 8,
+                variantAlign32: 4,
+                variantPayloadOffset32: 4,
+                variantFlatCount: 2,
+                payloadMaybeNull: false,
+              })
+              , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+              ],
+              variantSize32: 24,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 6,
+              payloadMaybeNull: false,
+            })
+            , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU64, 8, 8, 1],
+              ],
+              variantSize32: 16,
+              variantAlign32: 8,
+              variantPayloadOffset32: 8,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],],
+            variantSize32: 32,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 7,
+          } ), 40, 8, 8 ],
+          ],
+          variantSize32: 40,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 8,
+        })
+        ,
+        payloadTypeName: 'Result(TypeResultIndex(3))',
+        isNone: false,
+        isNumeric: false,
+        isBorrowed: false,
+        isAsyncValue: false,
+        flatCount: 8,
+        align32: 8,
+        size32: 40,
+        stringEncoding: stringEncoding12,
+        getReallocFn: undefined,
+      }
+    });
+    
+    const hostInjectFn12 = _genFutureHostInjectFn({
+      promise: future12,
+      stringEncoding: stringEncoding12,
+      hostWriteEnd: writeEnd,
+    });
+    readEnd.setHostInjectFn(hostInjectFn12);
+    
+    const meta12= {
+      isInnermost: futureNestingLevel12 === 0,
+      level: futureNestingLevel12,
+    };
+    
+    const innerFuture = future12;
+    future12= { };
+    future12[NESTED_FUTURE_SYMBOL] = meta12;
+    future12.readEndWaitableIdx = readEndWaitableIdx;
+    future12.writeEndWaitableIdx = writeEndWaitableIdx;
+    future12.futureTableIdx = 2;
+    future12.componentIdx = 0;
+    future12.then = async (resolve, reject) => {
+      let p;
+      if (openedCount12 === 0) {
+        p = innerFuture;
+      } else {
+        openedCount12++;
+        p = futuresList12[futuresList12.length - (openedCount12+ 1)];
+      }
+      
+      try {
+        resolve(await p);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    
+    outermostReadEnd12= readEnd;
+    
+    futuresList12.push(future12);
+    futureNestingLevel12--;
+  }
+  
+  const readEnd12 = outermostReadEnd12;
+  
+  // TODO: need to *lower* the internal future???
+  
+  const futureWaitableIdx12 = readEnd12.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg6 >>> 0)) + 4, futureWaitableIdx12, true);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[static]request.new"][Instruction::Return]', {
+    funcName: '[static]request.new',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline62.fnName = 'wasi:http/types@0.3.0#Request.new';
+
+const _trampoline63 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-method"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getMethod',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.getMethod(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -16735,31 +21720,7 @@ const _trampoline50 = function(arg0, arg1) {
       const e = variant4.val;
       dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 9, true);
       
-      var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
-        const state = getOrCreateAsyncState(0);
-        const previousMayLeave = state.mayLeave;
-        const meta = _getGlobalCurrentThreadMeta(0);
-        const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-        const previousStorage = thread?.storage;
-        if (thread) { thread.storage = [0, 0]; }
-        state.mayLeave = false;
-        const restore = () => {
-          state.mayLeave = previousMayLeave;
-          if (thread) { thread.storage = previousStorage; }
-        };
-        let result;
-        try {
-          result = realloc0(...args);
-        } catch (err) {
-          restore();
-          throw err;
-        }
-        if (result && typeof result.then === 'function') {
-          return Promise.resolve(result).finally(restore);
-        }
-        restore();
-        return result;
-      }), memory0);
+      var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
       var ptr3= encodeRes.ptr;
       var len3 = encodeRes.len;
       
@@ -16771,7 +21732,7 @@ const _trampoline50 = function(arg0, arg1) {
       throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant4.tag)}\` (received \`${variant4}\`) specified for \`Method\``);
     }
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-method"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-method"][Instruction::Return]', {
     funcName: '[method]request.get-method',
     paramCount: 0,
     async: false,
@@ -16780,21 +21741,215 @@ const _trampoline50 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline50.fnName = 'wasi:http/types@0.3.0#getMethod';
+_trampoline63.fnName = 'wasi:http/types@0.3.0#getMethod';
 
-const _trampoline51 = function(arg0, arg1) {
+const _trampoline64 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-path-with-query"] [Instruction::CallInterface] (sync, @ enter)');
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4= {
+        tag: 'get',
+      };
+      break;
+    }
+    case 1: {
+      variant4= {
+        tag: 'head',
+      };
+      break;
+    }
+    case 2: {
+      variant4= {
+        tag: 'post',
+      };
+      break;
+    }
+    case 3: {
+      variant4= {
+        tag: 'put',
+      };
+      break;
+    }
+    case 4: {
+      variant4= {
+        tag: 'delete',
+      };
+      break;
+    }
+    case 5: {
+      variant4= {
+        tag: 'connect',
+      };
+      break;
+    }
+    case 6: {
+      variant4= {
+        tag: 'options',
+      };
+      break;
+    }
+    case 7: {
+      variant4= {
+        tag: 'trace',
+      };
+      break;
+    }
+    case 8: {
+      variant4= {
+        tag: 'patch',
+      };
+      break;
+    }
+    case 9: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      var buffer3 = memory0.buffer;
+      if (ptr3 + len3 * 1 > buffer3.byteLength) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer3, ptr3, len3));
+      variant4= {
+        tag: 'other',
+        val: result3
+      };
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for Method');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-method"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setMethod',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setMethod(variant4), 0),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-method"][Instruction::Return]', {
+    funcName: '[method]request.set-method',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline64.fnName = 'wasi:http/types@0.3.0#setMethod';
+
+const _trampoline65 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-path-with-query"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16807,7 +21962,7 @@ const _trampoline51 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getPathWithQuery',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -16845,12 +22000,12 @@ const _trampoline51 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getPathWithQuery()),
+      fn: () => _trackHostOperation(() => rsc0.getPathWithQuery(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -16881,38 +22036,14 @@ const _trampoline51 = function(arg0, arg1) {
     const e = variant4;
     dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 1, true);
     
-    var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
+    var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
     var ptr3= encodeRes.ptr;
     var len3 = encodeRes.len;
     
     dataView(memory0).setUint32(((arg1 >>> 0)) + 8, len3, true);
     dataView(memory0).setUint32(((arg1 >>> 0)) + 4, ptr3, true);
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-path-with-query"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-path-with-query"][Instruction::Return]', {
     funcName: '[method]request.get-path-with-query',
     paramCount: 0,
     async: false,
@@ -16921,21 +22052,162 @@ const _trampoline51 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline51.fnName = 'wasi:http/types@0.3.0#getPathWithQuery';
+_trampoline65.fnName = 'wasi:http/types@0.3.0#getPathWithQuery';
 
-const _trampoline52 = function(arg0, arg1) {
+const _trampoline66 = function(arg0, arg1, arg2, arg3) {
   var handle1 = arg0;
   
-  var rep2 = handleTable1[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
   var rsc0 = captureTable1.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Request.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-scheme"] [Instruction::CallInterface] (sync, @ enter)');
+  let variant4;
+  switch (arg1) {
+    case 0: {
+      variant4 = undefined;
+      break;
+    }
+    case 1: {
+      var ptr3 = (arg2 >>> 0) >>> 0;
+      var len3 = arg3 >>> 0;
+      
+      var buffer3 = memory0.buffer;
+      if (ptr3 + len3 * 1 > buffer3.byteLength) {
+        throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+      }
+      
+      var result3 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer3, ptr3, len3));
+      variant4 = result3;
+      break;
+    }
+    default: {
+      throw new TypeError('invalid variant discriminant for option');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-path-with-query"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'setPathWithQuery',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  try {
+    const hostRet5 = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.setPathWithQuery(variant4), 0),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant6 = ret;
+  let variant6_0;
+  switch (variant6.tag) {
+    case 'ok': {
+      const e = variant6.val;
+      variant6_0 = 0;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant6.val;
+      variant6_0 = 1;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant6, valueType: typeof variant6});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.set-path-with-query"][Instruction::Return]', {
+    funcName: '[method]request.set-path-with-query',
+    paramCount: 1,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([variant6_0]);
+  task.exit();
+  return variant6_0;
+}
+_trampoline66.fnName = 'wasi:http/types@0.3.0#setPathWithQuery';
+
+const _trampoline67 = function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-scheme"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -16948,7 +22220,7 @@ const _trampoline52 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getScheme',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -16986,12 +22258,12 @@ const _trampoline52 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.getScheme()),
+      fn: () => _trackHostOperation(() => rsc0.getScheme(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -17035,31 +22307,7 @@ const _trampoline52 = function(arg0, arg1) {
         const e = variant4.val;
         dataView(memory0).setInt8(((arg1 >>> 0)) + 4, 2, true);
         
-        var encodeRes = _utf8AllocateAndEncode(e, ((...args) => {
-          const state = getOrCreateAsyncState(0);
-          const previousMayLeave = state.mayLeave;
-          const meta = _getGlobalCurrentThreadMeta(0);
-          const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-          const previousStorage = thread?.storage;
-          if (thread) { thread.storage = [0, 0]; }
-          state.mayLeave = false;
-          const restore = () => {
-            state.mayLeave = previousMayLeave;
-            if (thread) { thread.storage = previousStorage; }
-          };
-          let result;
-          try {
-            result = realloc0(...args);
-          } catch (err) {
-            restore();
-            throw err;
-          }
-          if (result && typeof result.then === 'function') {
-            return Promise.resolve(result).finally(restore);
-          }
-          restore();
-          return result;
-        }), memory0);
+        var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
         var ptr3= encodeRes.ptr;
         var len3 = encodeRes.len;
         
@@ -17072,7 +22320,7 @@ const _trampoline52 = function(arg0, arg1) {
       }
     }
   }
-  _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-scheme"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:http/types@0.3.0", function="[method]request.get-scheme"][Instruction::Return]', {
     funcName: '[method]request.get-scheme',
     paramCount: 0,
     async: false,
@@ -17081,10 +22329,10 @@ const _trampoline52 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline52.fnName = 'wasi:http/types@0.3.0#getScheme';
+_trampoline67.fnName = 'wasi:http/types@0.3.0#getScheme';
 
-const _trampoline60 = function(arg0, arg1) {
-  _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline75 = function(arg0, arg1) {
+  DEBUG: _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -17097,7 +22345,7 @@ const _trampoline60 = function(arg0, arg1) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getRandomBytes',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -17135,12 +22383,12 @@ const _trampoline60 = function(arg0, arg1) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getRandomBytes(BigInt.asUintN(64, BigInt(arg0)))),
+      fn: () => _trackHostOperation(() => getRandomBytes(BigInt.asUintN(64, BigInt(arg0))), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -17156,38 +22404,12 @@ const _trampoline60 = function(arg0, arg1) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   var val0 = ret;
   var len0 = Array.isArray(val0) ? val0.length : val0.byteLength;
-  var ptr0 = ((...args) => {
-    const state = getOrCreateAsyncState(0);
-    const previousMayLeave = state.mayLeave;
-    const meta = _getGlobalCurrentThreadMeta(0);
-    const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-    const previousStorage = thread?.storage;
-    if (thread) { thread.storage = [0, 0]; }
-    state.mayLeave = false;
-    const restore = () => {
-      state.mayLeave = previousMayLeave;
-      if (thread) { thread.storage = previousStorage; }
-    };
-    let result;
-    try {
-      result = realloc0(...args);
-    } catch (err) {
-      restore();
-      throw err;
-    }
-    if (result && typeof result.then === 'function') {
-      return Promise.resolve(result).finally(restore);
-    }
-    restore();
-    return result;
-  })(0, 0, 1, len0 * 1);
-  
-  ptr0>>>= 0;
-  if (ptr0 % 1 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-  if (ptr0 > memory0.buffer.byteLength || len0 > Math.floor((memory0.buffer.byteLength - ptr0) / 1)) {
-    throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  var ptr0 = realloc0(0, 0, 1, len0 * 1);
+  ptr0 >>>= 0;
+  {
+    const remaining = memory0.buffer.byteLength - ptr0;
+    if (remaining < 0 || len0 > remaining) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
   }
-  
   
   let valData0;
   const valLenBytes0 = len0 * 1;
@@ -17196,7 +22418,7 @@ const _trampoline60 = function(arg0, arg1) {
     let offset = 0;
     const dv0 = new DataView(memory0.buffer);
     for (const v of val0) {
-      _requireValidNumericPrimitive.bind(null, 'u8')(v);
+      _requireValidNumericPrimitive('u8', v);
       dv0.setUint8(ptr0+ offset, v, true);
       offset += 1;
     }
@@ -17209,7 +22431,7 @@ const _trampoline60 = function(arg0, arg1) {
   
   dataView(memory0).setUint32(((arg1 >>> 0)) + 4, len0, true);
   dataView(memory0).setUint32(((arg1 >>> 0)) + 0, ptr0, true);
-  _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:random/random@0.3.0", function="get-random-bytes"][Instruction::Return]', {
     funcName: 'get-random-bytes',
     paramCount: 0,
     async: false,
@@ -17218,10 +22440,10 @@ const _trampoline60 = function(arg0, arg1) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline60.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
+_trampoline75.fnName = 'wasi:random/random@0.3.0#getRandomBytes';
 
-const _trampoline62 = function(arg0) {
-  _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline79 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -17234,7 +22456,7 @@ const _trampoline62 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'readViaStream',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -17272,12 +22494,12 @@ const _trampoline62 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => readViaStream()),
+      fn: () => _trackHostOperation(() => readViaStream(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -17296,7 +22518,7 @@ const _trampoline62 = function(arg0) {
   if (!(symbolAsyncIterator in tuple0_0)
   && !(symbolIterator in tuple0_0)
   && !(tuple0_0 instanceof _PlatformReadableStream)) {
-    _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple0_0});
+    DEBUG: _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple0_0});
     throw new Error('unrecognized stream object (no supported stream protocol)');
   }
   
@@ -17337,7 +22559,7 @@ const _trampoline62 = function(arg0) {
   dataView(memory0).setInt32(((arg0 >>> 0)) + 0, streamWaitableIdx1, true);
   
   if (!_isFutureLowerableObject(tuple0_1)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple0_1});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple0_1});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -17466,7 +22688,7 @@ const _trampoline62 = function(arg0) {
   const futureWaitableIdx2 = readEnd2.waitableIdx();
   
   dataView(memory0).setInt32(((arg0 >>> 0)) + 4, futureWaitableIdx2, true);
-  _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/stdin@0.3.0", function="read-via-stream"][Instruction::Return]', {
     funcName: 'read-via-stream',
     paramCount: 0,
     async: false,
@@ -17475,10 +22697,552 @@ const _trampoline62 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline62.fnName = 'wasi:cli/stdin@0.3.0#readViaStream';
+_trampoline79.fnName = 'wasi:cli/stdin@0.3.0#readViaStream';
 
-const _trampoline65 = function(arg0) {
-  _debugLog('[iface="wasi:random/insecure-seed@0.3.0", function="get-insecure-seed"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline80 = _maybeSyncGenerator(function*(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable1, handle1).rep;
+  var rsc0 = captureTable1.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Request.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  else {
+    captureTable1.delete(rep2);
+  }
+  rscTableRemove(handleTable1, handle1);
+  DEBUG: _debugLog('[iface="wasi:http/client@0.3.0", function="send"] [Instruction::CallInterface] (async, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: true,
+      entryFnName: 'send',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  
+  const started = task.enterHost();
+  if (!started) {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
+  let ret;
+  
+  try {
+    const hostRet3 = yield  _withGlobalCurrentThreadMetaAsync({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => {
+        const hostRet = send(rsc0);
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }, 0),
+    })
+    ;
+    ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
+    ? hostRet3
+    : { tag: 'ok', val: hostRet3};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var variant43 = ret;
+  switch (variant43.tag) {
+    case 'ok': {
+      const e = variant43.val;
+      dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 0, true);
+      
+      if (!(e instanceof Response)) {
+        throw new TypeError('Resource error: Not a valid \"Response\" resource.');
+      }
+      
+      
+      var handle4 = e[symbolRscHandle];
+      if (!handle4) {
+        
+        const rep = (e[symbolRscRep] ?? ++captureCnt2) >>> 0;
+        captureTable2.set(rep, e);
+        handle4 = rscTableCreateOwn(handleTable2, rep);
+      }
+      
+      dataView(memory0).setInt32(((arg1 >>> 0)) + 8, handle4, true);
+      
+      break;
+    }
+    case 'err': {
+      const e = variant43.val;
+      dataView(memory0).setInt8(((arg1 >>> 0)) + 0, 1, true);
+      var variant42 = e;
+      switch (variant42.tag) {
+        case 'DNS-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 0, true);
+          break;
+        }
+        case 'DNS-error': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 1, true);
+          var {rcode: v5_0, infoCode: v5_1 } = e;
+          var variant7 = v5_0;
+          if (variant7 === null || variant7=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant7;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr6= encodeRes.ptr;
+            var len6 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len6, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr6, true);
+          }
+          var variant8 = v5_1;
+          if (variant8 === null || variant8=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant8;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt16(((arg1 >>> 0)) + 30, toUint16(e), true);
+          }
+          break;
+        }
+        case 'destination-not-found': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 2, true);
+          break;
+        }
+        case 'destination-unavailable': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 3, true);
+          break;
+        }
+        case 'destination-IP-prohibited': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 4, true);
+          break;
+        }
+        case 'destination-IP-unroutable': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 5, true);
+          break;
+        }
+        case 'connection-refused': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 6, true);
+          break;
+        }
+        case 'connection-terminated': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 7, true);
+          break;
+        }
+        case 'connection-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 8, true);
+          break;
+        }
+        case 'connection-read-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 9, true);
+          break;
+        }
+        case 'connection-write-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 10, true);
+          break;
+        }
+        case 'connection-limit-reached': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 11, true);
+          break;
+        }
+        case 'TLS-protocol-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 12, true);
+          break;
+        }
+        case 'TLS-certificate-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 13, true);
+          break;
+        }
+        case 'TLS-alert-received': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 14, true);
+          var {alertId: v9_0, alertMessage: v9_1 } = e;
+          var variant10 = v9_0;
+          if (variant10 === null || variant10=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant10;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 17, toUint8(e), true);
+          }
+          var variant12 = v9_1;
+          if (variant12 === null || variant12=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 0, true);
+          } else {
+            const e = variant12;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr11= encodeRes.ptr;
+            var len11 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 28, len11, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, ptr11, true);
+          }
+          break;
+        }
+        case 'HTTP-request-denied': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 15, true);
+          break;
+        }
+        case 'HTTP-request-length-required': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 16, true);
+          break;
+        }
+        case 'HTTP-request-body-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 17, true);
+          var variant13 = e;
+          if (variant13 === null || variant13=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant13;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setBigInt64(((arg1 >>> 0)) + 24, toUint64(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-method-invalid': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 18, true);
+          break;
+        }
+        case 'HTTP-request-URI-invalid': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 19, true);
+          break;
+        }
+        case 'HTTP-request-URI-too-long': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 20, true);
+          break;
+        }
+        case 'HTTP-request-header-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 21, true);
+          var variant14 = e;
+          if (variant14 === null || variant14=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant14;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-header-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 22, true);
+          var variant19 = e;
+          if (variant19 === null || variant19=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant19;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            var {fieldName: v15_0, fieldSize: v15_1 } = e;
+            var variant17 = v15_0;
+            if (variant17 === null || variant17=== undefined) {
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 0, true);
+            } else {
+              const e = variant17;
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 20, 1, true);
+              
+              var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+              var ptr16= encodeRes.ptr;
+              var len16 = encodeRes.len;
+              
+              dataView(memory0).setUint32(((arg1 >>> 0)) + 28, len16, true);
+              dataView(memory0).setUint32(((arg1 >>> 0)) + 24, ptr16, true);
+            }
+            var variant18 = v15_1;
+            if (variant18 === null || variant18=== undefined) {
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 32, 0, true);
+            } else {
+              const e = variant18;
+              dataView(memory0).setInt8(((arg1 >>> 0)) + 32, 1, true);
+              dataView(memory0).setInt32(((arg1 >>> 0)) + 36, toUint32(e), true);
+            }
+          }
+          break;
+        }
+        case 'HTTP-request-trailer-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 23, true);
+          var variant20 = e;
+          if (variant20 === null || variant20=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant20;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-request-trailer-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 24, true);
+          var {fieldName: v21_0, fieldSize: v21_1 } = e;
+          var variant23 = v21_0;
+          if (variant23 === null || variant23=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant23;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr22= encodeRes.ptr;
+            var len22 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len22, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr22, true);
+          }
+          var variant24 = v21_1;
+          if (variant24 === null || variant24=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant24;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-incomplete': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 25, true);
+          break;
+        }
+        case 'HTTP-response-header-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 26, true);
+          var variant25 = e;
+          if (variant25 === null || variant25=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant25;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-header-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 27, true);
+          var {fieldName: v26_0, fieldSize: v26_1 } = e;
+          var variant28 = v26_0;
+          if (variant28 === null || variant28=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant28;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr27= encodeRes.ptr;
+            var len27 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len27, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr27, true);
+          }
+          var variant29 = v26_1;
+          if (variant29 === null || variant29=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant29;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-body-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 28, true);
+          var variant30 = e;
+          if (variant30 === null || variant30=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant30;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setBigInt64(((arg1 >>> 0)) + 24, toUint64(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-trailer-section-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 29, true);
+          var variant31 = e;
+          if (variant31 === null || variant31=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant31;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 20, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-trailer-size': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 30, true);
+          var {fieldName: v32_0, fieldSize: v32_1 } = e;
+          var variant34 = v32_0;
+          if (variant34 === null || variant34=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant34;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr33= encodeRes.ptr;
+            var len33 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len33, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr33, true);
+          }
+          var variant35 = v32_1;
+          if (variant35 === null || variant35=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 0, true);
+          } else {
+            const e = variant35;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 28, 1, true);
+            dataView(memory0).setInt32(((arg1 >>> 0)) + 32, toUint32(e), true);
+          }
+          break;
+        }
+        case 'HTTP-response-transfer-coding': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 31, true);
+          var variant37 = e;
+          if (variant37 === null || variant37=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant37;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr36= encodeRes.ptr;
+            var len36 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len36, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr36, true);
+          }
+          break;
+        }
+        case 'HTTP-response-content-coding': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 32, true);
+          var variant39 = e;
+          if (variant39 === null || variant39=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant39;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr38= encodeRes.ptr;
+            var len38 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len38, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr38, true);
+          }
+          break;
+        }
+        case 'HTTP-response-timeout': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 33, true);
+          break;
+        }
+        case 'HTTP-upgrade-failed': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 34, true);
+          break;
+        }
+        case 'HTTP-protocol-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 35, true);
+          break;
+        }
+        case 'loop-detected': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 36, true);
+          break;
+        }
+        case 'configuration-error': {
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 37, true);
+          break;
+        }
+        case 'internal-error': {
+          const e = variant42.val;
+          dataView(memory0).setInt8(((arg1 >>> 0)) + 8, 38, true);
+          var variant41 = e;
+          if (variant41 === null || variant41=== undefined) {
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 0, true);
+          } else {
+            const e = variant41;
+            dataView(memory0).setInt8(((arg1 >>> 0)) + 16, 1, true);
+            
+            var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+            var ptr40= encodeRes.ptr;
+            var len40 = encodeRes.len;
+            
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 24, len40, true);
+            dataView(memory0).setUint32(((arg1 >>> 0)) + 20, ptr40, true);
+          }
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant42.tag)}\` (received \`${variant42}\`) specified for \`ErrorCode\``);
+        }
+      }
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant43, valueType: typeof variant43});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  task.resolve([ret]); task.exit(); return ret;
+});
+_trampoline80.fnName = 'wasi:http/client@0.3.0#send';
+
+const _trampoline81 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-arguments"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -17490,8 +23254,8 @@ const _trampoline65 = function(arg0) {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
       isAsync: false,
-      entryFnName: 'getInsecureSeed',
-      getCallbackFn: () => null,
+      entryFnName: 'getArguments',
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -17529,12 +23293,228 @@ const _trampoline65 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getInsecureSeed()),
+      fn: () => _trackHostOperation(() => getArguments(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var vec1 = ret;
+  var len1 = vec1.length;
+  var result1 = realloc0(0, 0, 4, len1 * 8);
+  result1 >>>= 0;
+  if (result1 % 4 !== 0) throw new WebAssemblyRuntimeError('realloc return: result not aligned');
+  {
+    const remaining = memory0.buffer.byteLength - result1;
+    if (remaining < 0 || len1 > Math.floor(remaining / 8)) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  }
+  if (result1 < 0 || len1 < 0 || len1 > 33554431 || result1 > memory0.buffer.byteLength || len1 > Math.floor((memory0.buffer.byteLength - result1) / 8)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
+  for (let i = 0; i < len1; i++) {
+    const e = vec1[i];
+    const base = result1 + i * 8;
+    var encodeRes = _utf8AllocateAndEncode(e, realloc0, memory0);
+    var ptr0= encodeRes.ptr;
+    var len0 = encodeRes.len;
+    
+    dataView(memory0).setUint32((base) + 4, len0, true);
+    dataView(memory0).setUint32((base) + 0, ptr0, true);
+  }
+  dataView(memory0).setUint32(((arg0 >>> 0)) + 4, len1, true);
+  dataView(memory0).setUint32(((arg0 >>> 0)) + 0, result1, true);
+  DEBUG: _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-arguments"][Instruction::Return]', {
+    funcName: 'get-arguments',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline81.fnName = 'wasi:cli/environment@0.3.0#getArguments';
+
+const _trampoline82 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-environment"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getEnvironment',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => getEnvironment(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  var vec3 = ret;
+  var len3 = vec3.length;
+  var result3 = realloc0(0, 0, 4, len3 * 16);
+  result3 >>>= 0;
+  if (result3 % 4 !== 0) throw new WebAssemblyRuntimeError('realloc return: result not aligned');
+  {
+    const remaining = memory0.buffer.byteLength - result3;
+    if (remaining < 0 || len3 > Math.floor(remaining / 16)) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  }
+  if (result3 < 0 || len3 < 0 || len3 > 16777215 || result3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - result3) / 16)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
+  for (let i = 0; i < len3; i++) {
+    const e = vec3[i];
+    const base = result3 + i * 16;var [tuple0_0, tuple0_1] = e;
+    
+    var encodeRes = _utf8AllocateAndEncode(tuple0_0, realloc0, memory0);
+    var ptr1= encodeRes.ptr;
+    var len1 = encodeRes.len;
+    
+    dataView(memory0).setUint32((base) + 4, len1, true);
+    dataView(memory0).setUint32((base) + 0, ptr1, true);
+    
+    var encodeRes = _utf8AllocateAndEncode(tuple0_1, realloc0, memory0);
+    var ptr2= encodeRes.ptr;
+    var len2 = encodeRes.len;
+    
+    dataView(memory0).setUint32((base) + 12, len2, true);
+    dataView(memory0).setUint32((base) + 8, ptr2, true);
+  }
+  dataView(memory0).setUint32(((arg0 >>> 0)) + 4, len3, true);
+  dataView(memory0).setUint32(((arg0 >>> 0)) + 0, result3, true);
+  DEBUG: _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-environment"][Instruction::Return]', {
+    funcName: 'get-environment',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline82.fnName = 'wasi:cli/environment@0.3.0#getEnvironment';
+
+const _trampoline83 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:random/insecure-seed@0.3.0", function="get-insecure-seed"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'getInsecureSeed',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => getInsecureSeed(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -17551,7 +23531,7 @@ const _trampoline65 = function(arg0) {
   var [tuple0_0, tuple0_1] = ret;
   dataView(memory0).setBigInt64(((arg0 >>> 0)) + 0, toUint64(tuple0_0), true);
   dataView(memory0).setBigInt64(((arg0 >>> 0)) + 8, toUint64(tuple0_1), true);
-  _debugLog('[iface="wasi:random/insecure-seed@0.3.0", function="get-insecure-seed"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:random/insecure-seed@0.3.0", function="get-insecure-seed"][Instruction::Return]', {
     funcName: 'get-insecure-seed',
     paramCount: 0,
     async: false,
@@ -17560,21 +23540,22 @@ const _trampoline65 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline65.fnName = 'wasi:random/insecure-seed@0.3.0#getInsecureSeed';
+_trampoline83.fnName = 'wasi:random/insecure-seed@0.3.0#getInsecureSeed';
 
-const _trampoline67 = function(arg0, arg1, arg2) {
+const _trampoline86 = function(arg0, arg1, arg2) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-via-stream"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -17587,7 +23568,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'readViaStream',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -17625,12 +23606,12 @@ const _trampoline67 = function(arg0, arg1, arg2) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => rsc0.readViaStream(BigInt.asUintN(64, BigInt(arg1)))),
+      fn: () => _trackHostOperation(() => rsc0.readViaStream(BigInt.asUintN(64, BigInt(arg1))), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -17659,7 +23640,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
   if (!(symbolAsyncIterator in tuple3_0)
   && !(symbolIterator in tuple3_0)
   && !(tuple3_0 instanceof _PlatformReadableStream)) {
-    _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple3_0});
+    DEBUG: _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple3_0});
     throw new Error('unrecognized stream object (no supported stream protocol)');
   }
   
@@ -17700,7 +23681,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
   dataView(memory0).setInt32(((arg2 >>> 0)) + 0, streamWaitableIdx4, true);
   
   if (!_isFutureLowerableObject(tuple3_1)) {
-    _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple3_1});
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple3_1});
     throw new Error('unrecognized future object (not Promise/Thenable)');
   }
   
@@ -17790,7 +23771,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
           variantFlatCount: 5,
         })
         ,
-        payloadTypeName: 'Result(TypeResultIndex(5))',
+        payloadTypeName: 'Result(TypeResultIndex(7))',
         isNone: false,
         isNumeric: false,
         isBorrowed: false,
@@ -17851,7 +23832,7 @@ const _trampoline67 = function(arg0, arg1, arg2) {
   const futureWaitableIdx5 = readEnd5.waitableIdx();
   
   dataView(memory0).setInt32(((arg2 >>> 0)) + 4, futureWaitableIdx5, true);
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-via-stream"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-via-stream"][Instruction::Return]', {
     funcName: '[method]descriptor.read-via-stream',
     paramCount: 0,
     async: false,
@@ -17860,21 +23841,22 @@ const _trampoline67 = function(arg0, arg1, arg2) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline67.fnName = 'wasi:filesystem/types@0.3.0#readViaStream';
+_trampoline86.fnName = 'wasi:filesystem/types@0.3.0#readViaStream';
 
-const _trampoline68 = async function(arg0, arg1) {
+const _trampoline87 = async function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.get-flags"] [Instruction::CallInterface] (async, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.get-flags"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -17887,7 +23869,7 @@ const _trampoline68 = async function(arg0, arg1) {
       componentIdx: -1,
       isAsync: true,
       entryFnName: 'getFlags',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -17919,7 +23901,7 @@ const _trampoline68 = async function(arg0, arg1) {
   
   const started = await task.enter({ isHost: hostProvided });
   if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
     });
@@ -17938,7 +23920,7 @@ const _trampoline68 = async function(arg0, arg1) {
         const hostRet = rsc0.getFlags();
         subtask?.setHostPendingResult(hostRet);
         return hostRet;
-      }),
+      }, 0),
     })
     ;
     ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
@@ -18256,31 +24238,7 @@ const _trampoline68 = async function(arg0, arg1) {
           } else {
             const e = variant6;
             
-            var encodeRes = await _utf8AllocateAndEncodeAsync(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0Async(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
             var ptr5= encodeRes.ptr;
             var len5 = encodeRes.len;
             
@@ -18307,11 +24265,11 @@ const _trampoline68 = async function(arg0, arg1) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.get-flags"][Instruction::AsyncTaskReturn]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.get-flags"][Instruction::AsyncTaskReturn]', {
     funcName: '[task-return][method]descriptor.get-flags',
     paramCount: 5,
     componentIdx: 0,
@@ -18320,7 +24278,7 @@ const _trampoline68 = async function(arg0, arg1) {
   });
   
   if (hostProvided) {
-    _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
       task: task.id(),
       subtask: subtask?.id(),
       result: ret,
@@ -18359,7 +24317,7 @@ const _trampoline68 = async function(arg0, arg1) {
   
   queueMicrotask(async (resolve, reject) => {
     try {
-      _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
         fnName: '[task-return][method]descriptor.get-flags',
         componentInstanceIdx: 0,
         taskID: task.id(),
@@ -18373,7 +24331,7 @@ const _trampoline68 = async function(arg0, arg1) {
         callbackResult: ret,
       });
     } catch (err) {
-      _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
     }
   });
   
@@ -18389,21 +24347,361 @@ const _trampoline68 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline68.fnName = 'wasi:filesystem/types@0.3.0#getFlags';
+_trampoline87.fnName = 'wasi:filesystem/types@0.3.0#getFlags';
 
-const _trampoline69 = async function(arg0, arg1) {
+const _trampoline88 = function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat"] [Instruction::CallInterface] (async, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-directory"] [Instruction::CallInterface] (sync, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: false,
+      entryFnName: 'readDirectory',
+      
+      callbackFnName: null,
+      errHandling: 'none',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  const started = task.enterSync();
+  let ret;
+  
+  
+  try {
+    ret = _withGlobalCurrentThreadMeta({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => rsc0.readDirectory(), 0),
+    })
+    ;
+  } catch (err) {
+    
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+      err,
+    });
+    getOrCreateAsyncState(0).markTrapped(err);
+    task.setErrored(err);
+    task.reject(err);
+    task.exit();
+    throw err;
+    
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var [tuple3_0, tuple3_1] = ret;
+  
+  if (!(symbolAsyncIterator in tuple3_0)
+  && !(symbolIterator in tuple3_0)
+  && !(tuple3_0 instanceof _PlatformReadableStream)) {
+    DEBUG: _debugLog('[Instruction::StreamLower] object with no supported stream protocol', { tuple3_0});
+    throw new Error('unrecognized stream object (no supported stream protocol)');
+  }
+  
+  const cstate4 = getOrCreateAsyncState(0);
+  if (!cstate4) { throw new Error(`missing component state for component [0]`); }
+  
+  const { writeEnd: hostWriteEnd4, readEnd: readEnd4 } = createStream(cstate4, {
+    tableIdx: 1,
+    elemMeta: {
+      liftFn: _liftFlatRecord({ fieldMetas: [['type', _liftFlatVariant({
+        caseMetas: [["block-device", null, 0, 0, 0, []],["character-device", null, 0, 0, 0, []],["directory", null, 0, 0, 0, []],["fifo", null, 0, 0, 0, []],["symbolic-link", null, 0, 0, 0, []],["regular-file", null, 0, 0, 0, []],["socket", null, 0, 0, 0, []],["other", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 16,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 4,
+        variantPayloadFlatTypes: ['i32','i32','i32'],
+      } ), 16, 4],['name', _liftFlatStringAny, 8, 4],], size32: 24, align32: 4 }),
+      lowerFn: _lowerFlatRecord({ fieldMetas: [['type', _lowerFlatVariant({
+        caseMetas: [[ "block-device", null, 0, 0, 0 ],[ "character-device", null, 0, 0, 0 ],[ "directory", null, 0, 0, 0 ],[ "fifo", null, 0, 0, 0 ],[ "symbolic-link", null, 0, 0, 0 ],[ "regular-file", null, 0, 0, 0 ],[ "socket", null, 0, 0, 0 ],[ "other", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 16,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 4,
+      } ), 16, 4 ],['name', _lowerFlatStringAny, 8, 4 ],], size32: 24, align32: 4 }),
+      payloadTypeName: 'Record(TypeRecordIndex(4))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 6,
+      align32: 4,
+      size32: 24,
+      // TODO(feat): facilitate non utf8 string encoding for lowered streams
+      stringEncoding: 'utf8',
+      getReallocFn: undefined,
+    },
+  });
+  
+  const readFn4 = _genReadFnFromLowerableStream(tuple3_0);
+  
+  const hostInjectFn4 = _genStreamHostInjectFn({
+    readFn: readFn4,
+    hostWriteEnd: hostWriteEnd4,
+    readEnd: readEnd4,
+  });
+  readEnd4.setHostInjectFn(hostInjectFn4);
+  readEnd4.setHostDropFn(readFn4.drop);
+  
+  const streamWaitableIdx4 = readEnd4.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg1 >>> 0)) + 0, streamWaitableIdx4, true);
+  
+  if (!_isFutureLowerableObject(tuple3_1)) {
+    DEBUG: _debugLog('[Instruction::FutureLower] object is not a Promise/Thenable', { tuple3_1});
+    throw new Error('unrecognized future object (not Promise/Thenable)');
+  }
+  
+  const cstate5 = getOrCreateAsyncState(0);
+  if (!cstate5) {
+    throw new Error(`missing component state for component [0]`);
+  }
+  
+  // TODO(feat): facilitate non utf8 string encoding for lowered futures
+  const stringEncoding5= 'utf8';
+  
+  let outermostReadEnd5;
+  let futuresList5= [];
+  let future5 = tuple3_1;
+  let nextFuture5;
+  let openedCount5= -1;
+  // Lower exactly this future layer. If its payload is another
+  // future, elemMeta.lowerFn recursively creates that endpoint.
+  let futureNestingLevel5= 0;
+  
+  while (futureNestingLevel5>= 0) {
+    const {
+      writeEnd,
+      writeEndWaitableIdx,
+      readEnd,
+      readEndWaitableIdx
+    } = createFuture(cstate5, {
+      tableIdx: 3,
+      elemMeta: {
+        liftFn: 
+        _liftFlatResult({
+          caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+            caseMetas: [["access", null, 0, 0, 0, []],["already", null, 0, 0, 0, []],["bad-descriptor", null, 0, 0, 0, []],["busy", null, 0, 0, 0, []],["deadlock", null, 0, 0, 0, []],["quota", null, 0, 0, 0, []],["exist", null, 0, 0, 0, []],["file-too-large", null, 0, 0, 0, []],["illegal-byte-sequence", null, 0, 0, 0, []],["in-progress", null, 0, 0, 0, []],["interrupted", null, 0, 0, 0, []],["invalid", null, 0, 0, 0, []],["io", null, 0, 0, 0, []],["is-directory", null, 0, 0, 0, []],["loop", null, 0, 0, 0, []],["too-many-links", null, 0, 0, 0, []],["message-size", null, 0, 0, 0, []],["name-too-long", null, 0, 0, 0, []],["no-device", null, 0, 0, 0, []],["no-entry", null, 0, 0, 0, []],["no-lock", null, 0, 0, 0, []],["insufficient-memory", null, 0, 0, 0, []],["insufficient-space", null, 0, 0, 0, []],["not-directory", null, 0, 0, 0, []],["not-empty", null, 0, 0, 0, []],["not-recoverable", null, 0, 0, 0, []],["unsupported", null, 0, 0, 0, []],["no-tty", null, 0, 0, 0, []],["no-such-device", null, 0, 0, 0, []],["overflow", null, 0, 0, 0, []],["not-permitted", null, 0, 0, 0, []],["pipe", null, 0, 0, 0, []],["read-only", null, 0, 0, 0, []],["invalid-seek", null, 0, 0, 0, []],["text-file-busy", null, 0, 0, 0, []],["cross-device", null, 0, 0, 0, []],["other", 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3, ['i32','i32','i32']],],
+            variantSize32: 16,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 4,
+            variantPayloadFlatTypes: ['i32','i32','i32'],
+          } ), 16, 4, 4, ['i32','i32','i32','i32']],],
+          variantSize32: 20,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 5,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32'],
+        })
+        ,
+        lowerFn: 
+        _lowerFlatResult({
+          caseMetas: [
+          [ 'ok', null, 20, 4, 4 ],
+          [ 'err', _lowerFlatVariant({
+            caseMetas: [[ "access", null, 0, 0, 0 ],[ "already", null, 0, 0, 0 ],[ "bad-descriptor", null, 0, 0, 0 ],[ "busy", null, 0, 0, 0 ],[ "deadlock", null, 0, 0, 0 ],[ "quota", null, 0, 0, 0 ],[ "exist", null, 0, 0, 0 ],[ "file-too-large", null, 0, 0, 0 ],[ "illegal-byte-sequence", null, 0, 0, 0 ],[ "in-progress", null, 0, 0, 0 ],[ "interrupted", null, 0, 0, 0 ],[ "invalid", null, 0, 0, 0 ],[ "io", null, 0, 0, 0 ],[ "is-directory", null, 0, 0, 0 ],[ "loop", null, 0, 0, 0 ],[ "too-many-links", null, 0, 0, 0 ],[ "message-size", null, 0, 0, 0 ],[ "name-too-long", null, 0, 0, 0 ],[ "no-device", null, 0, 0, 0 ],[ "no-entry", null, 0, 0, 0 ],[ "no-lock", null, 0, 0, 0 ],[ "insufficient-memory", null, 0, 0, 0 ],[ "insufficient-space", null, 0, 0, 0 ],[ "not-directory", null, 0, 0, 0 ],[ "not-empty", null, 0, 0, 0 ],[ "not-recoverable", null, 0, 0, 0 ],[ "unsupported", null, 0, 0, 0 ],[ "no-tty", null, 0, 0, 0 ],[ "no-such-device", null, 0, 0, 0 ],[ "overflow", null, 0, 0, 0 ],[ "not-permitted", null, 0, 0, 0 ],[ "pipe", null, 0, 0, 0 ],[ "read-only", null, 0, 0, 0 ],[ "invalid-seek", null, 0, 0, 0 ],[ "text-file-busy", null, 0, 0, 0 ],[ "cross-device", null, 0, 0, 0 ],[ "other", 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4, 3 ],],
+            variantSize32: 16,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 4,
+          } ), 20, 4, 4 ],
+          ],
+          variantSize32: 20,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 5,
+        })
+        ,
+        payloadTypeName: 'Result(TypeResultIndex(7))',
+        isNone: false,
+        isNumeric: false,
+        isBorrowed: false,
+        isAsyncValue: false,
+        flatCount: 5,
+        align32: 4,
+        size32: 20,
+        stringEncoding: stringEncoding5,
+        getReallocFn: undefined,
+      }
+    });
+    
+    const hostInjectFn5 = _genFutureHostInjectFn({
+      promise: future5,
+      stringEncoding: stringEncoding5,
+      hostWriteEnd: writeEnd,
+    });
+    readEnd.setHostInjectFn(hostInjectFn5);
+    
+    const meta5= {
+      isInnermost: futureNestingLevel5 === 0,
+      level: futureNestingLevel5,
+    };
+    
+    const innerFuture = future5;
+    future5= { };
+    future5[NESTED_FUTURE_SYMBOL] = meta5;
+    future5.readEndWaitableIdx = readEndWaitableIdx;
+    future5.writeEndWaitableIdx = writeEndWaitableIdx;
+    future5.futureTableIdx = 3;
+    future5.componentIdx = 0;
+    future5.then = async (resolve, reject) => {
+      let p;
+      if (openedCount5 === 0) {
+        p = innerFuture;
+      } else {
+        openedCount5++;
+        p = futuresList5[futuresList5.length - (openedCount5+ 1)];
+      }
+      
+      try {
+        resolve(await p);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    
+    outermostReadEnd5= readEnd;
+    
+    futuresList5.push(future5);
+    futureNestingLevel5--;
+  }
+  
+  const readEnd5 = outermostReadEnd5;
+  
+  // TODO: need to *lower* the internal future???
+  
+  const futureWaitableIdx5 = readEnd5.waitableIdx();
+  
+  dataView(memory0).setInt32(((arg1 >>> 0)) + 4, futureWaitableIdx5, true);
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.read-directory"][Instruction::Return]', {
+    funcName: '[method]descriptor.read-directory',
+    paramCount: 0,
+    async: false,
+    postReturn: false
+  });
+  task.resolve([ret]);
+  task.exit();
+}
+_trampoline88.fnName = 'wasi:filesystem/types@0.3.0#readDirectory';
+
+const _trampoline89 = async function(arg0, arg1) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
+  var rsc0 = captureTable6.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Descriptor.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -18416,7 +24714,7 @@ const _trampoline69 = async function(arg0, arg1) {
       componentIdx: -1,
       isAsync: true,
       entryFnName: 'stat',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -18448,7 +24746,7 @@ const _trampoline69 = async function(arg0, arg1) {
   
   const started = await task.enter({ isHost: hostProvided });
   if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
     });
@@ -18467,7 +24765,7 @@ const _trampoline69 = async function(arg0, arg1) {
         const hostRet = rsc0.stat();
         subtask?.setHostPendingResult(hostRet);
         return hostRet;
-      }),
+      }, 0),
     })
     ;
     ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
@@ -18578,31 +24876,7 @@ const _trampoline69 = async function(arg0, arg1) {
           } else {
             const e = variant6;
             
-            var encodeRes = await _utf8AllocateAndEncodeAsync(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0Async(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
             var ptr5= encodeRes.ptr;
             var len5 = encodeRes.len;
             
@@ -18957,31 +25231,7 @@ const _trampoline69 = async function(arg0, arg1) {
           } else {
             const e = variant15;
             
-            var encodeRes = await _utf8AllocateAndEncodeAsync(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0Async(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
             var ptr14= encodeRes.ptr;
             var len14 = encodeRes.len;
             
@@ -19019,11 +25269,11 @@ const _trampoline69 = async function(arg0, arg1) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant17, valueType: typeof variant17});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant17, valueType: typeof variant17});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat"][Instruction::AsyncTaskReturn]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat"][Instruction::AsyncTaskReturn]', {
     funcName: '[task-return][method]descriptor.stat',
     paramCount: 16,
     componentIdx: 0,
@@ -19032,7 +25282,7 @@ const _trampoline69 = async function(arg0, arg1) {
   });
   
   if (hostProvided) {
-    _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
       task: task.id(),
       subtask: subtask?.id(),
       result: ret,
@@ -19071,7 +25321,7 @@ const _trampoline69 = async function(arg0, arg1) {
   
   queueMicrotask(async (resolve, reject) => {
     try {
-      _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
         fnName: '[task-return][method]descriptor.stat',
         componentInstanceIdx: 0,
         taskID: task.id(),
@@ -19085,7 +25335,7 @@ const _trampoline69 = async function(arg0, arg1) {
         callbackResult: ret,
       });
     } catch (err) {
-      _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
     }
   });
   
@@ -19101,17 +25351,18 @@ const _trampoline69 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline69.fnName = 'wasi:filesystem/types@0.3.0#stat';
+_trampoline89.fnName = 'wasi:filesystem/types@0.3.0#stat';
 
-const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
+const _trampoline90 = async function(arg0, arg1, arg2, arg3, arg4) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
@@ -19124,32 +25375,13 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   var ptr4 = (arg2 >>> 0) >>> 0;
   var len4 = arg3 >>> 0;
   
-  if (ptr4 > memory0.buffer.byteLength || len4 > Math.floor((memory0.buffer.byteLength - ptr4) / 1)) {
+  var buffer4 = memory0.buffer;
+  if (ptr4 + len4 * 1 > buffer4.byteLength) {
     throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
   }
   
-  var result4 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(memory0.buffer, ptr4, len4));
-  if ((arg4 & 4294967280) !== 0) {
-    throw new TypeError('flags have extraneous bits set');
-  }
-  var flags5 = {
-    create: Boolean(arg4 & 1),
-    directory: Boolean(arg4 & 2),
-    exclusive: Boolean(arg4 & 4),
-    truncate: Boolean(arg4 & 8),
-  };
-  if ((arg5 & 4294967232) !== 0) {
-    throw new TypeError('flags have extraneous bits set');
-  }
-  var flags6 = {
-    read: Boolean(arg5 & 1),
-    write: Boolean(arg5 & 2),
-    fileIntegritySync: Boolean(arg5 & 4),
-    dataIntegritySync: Boolean(arg5 & 8),
-    requestedWriteSync: Boolean(arg5 & 16),
-    mutateDirectory: Boolean(arg5 & 32),
-  };
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.open-at"] [Instruction::CallInterface] (async, @ enter)');
+  var result4 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer4, ptr4, len4));
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat-at"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -19161,8 +25393,8 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
       isAsync: true,
-      entryFnName: 'openAt',
-      getCallbackFn: () => null,
+      entryFnName: 'statAt',
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -19194,7 +25426,707 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   
   const started = await task.enter({ isHost: hostProvided });
   if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
+  let ret;
+  
+  try {
+    const hostRet5 = await  _withGlobalCurrentThreadMetaAsync({
+      componentIdx: task.componentIdx(),
+      taskID: task.id(),
+      threadID,
+      fn: () => _trackHostOperation(() => {
+        const hostRet = rsc0.statAt(flags3, result4);
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }, 0),
+    })
+    ;
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
+  }
+  
+  getOrCreateAsyncState(0).throwIfInterrupted();
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
+    }
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant19 = ret;
+  let variant19_0;
+  let variant19_1;
+  let variant19_2;
+  let variant19_3;
+  let variant19_4;
+  let variant19_5;
+  let variant19_6;
+  let variant19_7;
+  let variant19_8;
+  let variant19_9;
+  let variant19_10;
+  let variant19_11;
+  let variant19_12;
+  let variant19_13;
+  let variant19_14;
+  let variant19_15;
+  switch (variant19.tag) {
+    case 'ok': {
+      const e = variant19.val;
+      var {type: v6_0, linkCount: v6_1, size: v6_2, dataAccessTimestamp: v6_3, dataModificationTimestamp: v6_4, statusChangeTimestamp: v6_5 } = e;
+      var variant9 = v6_0;
+      let variant9_0;
+      let variant9_1;
+      let variant9_2;
+      let variant9_3;
+      switch (variant9.tag) {
+        case 'block-device': {
+          variant9_0 = 0;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'character-device': {
+          variant9_0 = 1;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'directory': {
+          variant9_0 = 2;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'fifo': {
+          variant9_0 = 3;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'symbolic-link': {
+          variant9_0 = 4;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'regular-file': {
+          variant9_0 = 5;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'socket': {
+          variant9_0 = 6;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'other': {
+          const e = variant9.val;
+          var variant8 = e;
+          let variant8_0;
+          let variant8_1;
+          let variant8_2;
+          if (variant8 === null || variant8=== undefined) {
+            variant8_0 = 0;
+            variant8_1 = 0;
+            variant8_2 = 0;
+          } else {
+            const e = variant8;
+            
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
+            var ptr7= encodeRes.ptr;
+            var len7 = encodeRes.len;
+            
+            variant8_0 = 1;
+            variant8_1 = ptr7;
+            variant8_2 = len7;
+          }
+          variant9_0 = 7;
+          variant9_1 = variant8_0;
+          variant9_2 = variant8_1;
+          variant9_3 = variant8_2;
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant9.tag)}\` (received \`${variant9}\`) specified for \`DescriptorType\``);
+        }
+      }
+      var variant11 = v6_3;
+      let variant11_0;
+      let variant11_1;
+      let variant11_2;
+      if (variant11 === null || variant11=== undefined) {
+        variant11_0 = 0;
+        variant11_1 = 0n;
+        variant11_2 = 0;
+      } else {
+        const e = variant11;
+        var {seconds: v10_0, nanoseconds: v10_1 } = e;
+        variant11_0 = 1;
+        variant11_1 = toInt64(v10_0);
+        variant11_2 = toUint32(v10_1);
+      }
+      var variant13 = v6_4;
+      let variant13_0;
+      let variant13_1;
+      let variant13_2;
+      if (variant13 === null || variant13=== undefined) {
+        variant13_0 = 0;
+        variant13_1 = 0n;
+        variant13_2 = 0;
+      } else {
+        const e = variant13;
+        var {seconds: v12_0, nanoseconds: v12_1 } = e;
+        variant13_0 = 1;
+        variant13_1 = toInt64(v12_0);
+        variant13_2 = toUint32(v12_1);
+      }
+      var variant15 = v6_5;
+      let variant15_0;
+      let variant15_1;
+      let variant15_2;
+      if (variant15 === null || variant15=== undefined) {
+        variant15_0 = 0;
+        variant15_1 = 0n;
+        variant15_2 = 0;
+      } else {
+        const e = variant15;
+        var {seconds: v14_0, nanoseconds: v14_1 } = e;
+        variant15_0 = 1;
+        variant15_1 = toInt64(v14_0);
+        variant15_2 = toUint32(v14_1);
+      }
+      variant19_0 = 0;
+      variant19_1 = variant9_0;
+      variant19_2 = variant9_1;
+      variant19_3 = variant9_2;
+      variant19_4 = variant9_3;
+      variant19_5 = toUint64(v6_1);
+      variant19_6 = toUint64(v6_2);
+      variant19_7 = variant11_0;
+      variant19_8 = variant11_1;
+      variant19_9 = variant11_2;
+      variant19_10 = variant13_0;
+      variant19_11 = variant13_1;
+      variant19_12 = variant13_2;
+      variant19_13 = variant15_0;
+      variant19_14 = variant15_1;
+      variant19_15 = variant15_2;
+      
+      break;
+    }
+    case 'err': {
+      const e = variant19.val;
+      var variant18 = e;
+      let variant18_0;
+      let variant18_1;
+      let variant18_2;
+      let variant18_3;
+      switch (variant18.tag) {
+        case 'access': {
+          variant18_0 = 0;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'already': {
+          variant18_0 = 1;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'bad-descriptor': {
+          variant18_0 = 2;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'busy': {
+          variant18_0 = 3;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'deadlock': {
+          variant18_0 = 4;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'quota': {
+          variant18_0 = 5;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'exist': {
+          variant18_0 = 6;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'file-too-large': {
+          variant18_0 = 7;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'illegal-byte-sequence': {
+          variant18_0 = 8;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'in-progress': {
+          variant18_0 = 9;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'interrupted': {
+          variant18_0 = 10;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'invalid': {
+          variant18_0 = 11;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'io': {
+          variant18_0 = 12;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'is-directory': {
+          variant18_0 = 13;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'loop': {
+          variant18_0 = 14;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'too-many-links': {
+          variant18_0 = 15;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'message-size': {
+          variant18_0 = 16;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'name-too-long': {
+          variant18_0 = 17;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'no-device': {
+          variant18_0 = 18;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'no-entry': {
+          variant18_0 = 19;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'no-lock': {
+          variant18_0 = 20;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'insufficient-memory': {
+          variant18_0 = 21;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'insufficient-space': {
+          variant18_0 = 22;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'not-directory': {
+          variant18_0 = 23;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'not-empty': {
+          variant18_0 = 24;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'not-recoverable': {
+          variant18_0 = 25;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'unsupported': {
+          variant18_0 = 26;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'no-tty': {
+          variant18_0 = 27;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'no-such-device': {
+          variant18_0 = 28;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'overflow': {
+          variant18_0 = 29;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'not-permitted': {
+          variant18_0 = 30;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'pipe': {
+          variant18_0 = 31;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'read-only': {
+          variant18_0 = 32;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'invalid-seek': {
+          variant18_0 = 33;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'text-file-busy': {
+          variant18_0 = 34;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'cross-device': {
+          variant18_0 = 35;
+          variant18_1 = 0;
+          variant18_2 = 0;
+          variant18_3 = 0;
+          break;
+        }
+        case 'other': {
+          const e = variant18.val;
+          var variant17 = e;
+          let variant17_0;
+          let variant17_1;
+          let variant17_2;
+          if (variant17 === null || variant17=== undefined) {
+            variant17_0 = 0;
+            variant17_1 = 0;
+            variant17_2 = 0;
+          } else {
+            const e = variant17;
+            
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
+            var ptr16= encodeRes.ptr;
+            var len16 = encodeRes.len;
+            
+            variant17_0 = 1;
+            variant17_1 = ptr16;
+            variant17_2 = len16;
+          }
+          variant18_0 = 36;
+          variant18_1 = variant17_0;
+          variant18_2 = variant17_1;
+          variant18_3 = variant17_2;
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant18.tag)}\` (received \`${variant18}\`) specified for \`ErrorCode\``);
+        }
+      }
+      variant19_0 = 1;
+      variant19_1 = variant18_0;
+      variant19_2 = variant18_1;
+      variant19_3 = variant18_2;
+      variant19_4 = variant18_3;
+      variant19_5 = 0n;
+      variant19_6 = 0n;
+      variant19_7 = 0;
+      variant19_8 = 0n;
+      variant19_9 = 0;
+      variant19_10 = 0;
+      variant19_11 = 0n;
+      variant19_12 = 0;
+      variant19_13 = 0;
+      variant19_14 = 0n;
+      variant19_15 = 0;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant19, valueType: typeof variant19});
+      throw new TypeError('invalid variant specified for result');
+    }
+  }
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.stat-at"][Instruction::AsyncTaskReturn]', {
+    funcName: '[task-return][method]descriptor.stat-at',
+    paramCount: 16,
+    componentIdx: 0,
+    postReturn: false,
+    hostProvided,
+  });
+  
+  if (hostProvided) {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+      task: task.id(),
+      subtask: subtask?.id(),
+      result: ret,
+    })
+    task.resolve([ret]);
+    task.exit();
+    return ret;
+  }
+  
+  // An async lift without a callback (stackful) is done when its core
+  // function returns, but that function returns no values: the result
+  // comes only from `task.return`, and returning without having called
+  // it traps (`task.exit()` throws in that case).
+  if (!task.hasCallback()) {
+    if (!task.isResolvedState() && ret !== undefined) {
+      // (legacy: a core function that returns its result directly)
+      
+      task.resolve([ret]);
+      task.exit();
+      return ret;
+    }
+    task.exit();
+    let taskRes = await task.completionPromise();
+    if (task.getErrHandling() === 'throw-result-err') {
+      if (typeof taskRes !== 'object') {
+        return taskRes;
+      }
+      if (taskRes.tag === 'err') { throw taskRes.val;}
+      if (taskRes.tag === 'ok') { taskRes = taskRes.val; }
+    }
+    return taskRes;
+  }
+  
+  const componentState = getOrCreateAsyncState(0);
+  if (!componentState) { throw new Error('failed to lookup current component state'); }
+  
+  queueMicrotask(async (resolve, reject) => {
+    try {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+        fnName: '[task-return][method]descriptor.stat-at',
+        componentInstanceIdx: 0,
+        taskID: task.id(),
+      });
+      await _driverLoop({
+        componentInstanceIdx: 0,
+        componentState,
+        task,
+        fnName: '[task-return][method]descriptor.stat-at',
+        isAsync: true,
+        callbackResult: ret,
+      });
+    } catch (err) {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+    }
+  });
+  
+  let taskRes = await task.completionPromise();
+  if (task.getErrHandling() === 'throw-result-err') {
+    if (typeof taskRes !== 'object') {
+      return taskRes;
+    }
+    if (taskRes.tag === 'err') { throw taskRes.val;}
+    if (taskRes.tag === 'ok') { taskRes = taskRes.val; }
+  }
+  
+  return taskRes;
+  
+}
+_trampoline90.fnName = 'wasi:filesystem/types@0.3.0#statAt';
+
+const _trampoline91 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
+  var rsc0 = captureTable6.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Descriptor.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  if ((arg1 & 4294967294) !== 0) {
+    throw new TypeError('flags have extraneous bits set');
+  }
+  var flags3 = {
+    symlinkFollow: Boolean(arg1 & 1),
+  };
+  var ptr4 = (arg2 >>> 0) >>> 0;
+  var len4 = arg3 >>> 0;
+  
+  var buffer4 = memory0.buffer;
+  if (ptr4 + len4 * 1 > buffer4.byteLength) {
+    throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+  }
+  
+  var result4 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer4, ptr4, len4));
+  if ((arg4 & 4294967280) !== 0) {
+    throw new TypeError('flags have extraneous bits set');
+  }
+  var flags5 = {
+    create: Boolean(arg4 & 1),
+    directory: Boolean(arg4 & 2),
+    exclusive: Boolean(arg4 & 4),
+    truncate: Boolean(arg4 & 8),
+  };
+  if ((arg5 & 4294967232) !== 0) {
+    throw new TypeError('flags have extraneous bits set');
+  }
+  var flags6 = {
+    read: Boolean(arg5 & 1),
+    write: Boolean(arg5 & 2),
+    fileIntegritySync: Boolean(arg5 & 4),
+    dataIntegritySync: Boolean(arg5 & 8),
+    requestedWriteSync: Boolean(arg5 & 16),
+    mutateDirectory: Boolean(arg5 & 32),
+  };
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.open-at"] [Instruction::CallInterface] (async, @ enter)');
+  const hostProvided = true;
+  
+  let parentTask;
+  let task;
+  let threadID;
+  let subtask;
+  
+  const createTask = () => {
+    ({ task, threadID } = createNewCurrentImplicitThread({
+      componentIdx: -1,
+      isAsync: true,
+      entryFnName: 'openAt',
+      
+      callbackFnName: null,
+      errHandling: 'result-catch-handler',
+      callingWasmExport: false,
+    }));
+  };
+  
+  taskCreation: {
+    parentTask = getCurrentTask(
+    0,
+    _getGlobalCurrentThreadMeta(0)?.taskID,
+    )?.task;
+    
+    if (!parentTask) {
+      createTask();
+      break taskCreation;
+    }
+    
+    createTask();
+    
+    if (hostProvided) {
+      subtask = parentTask.getLatestSubtask();
+      if (!subtask) {
+        throw new Error(`Missing subtask (in parent task [${parentTask.id()}]) for host import, has the import been lowered? (ensure asyncImports are set properly)`);
+      }
+      task.setParentSubtask(subtask);
+    }
+  }
+  
+  
+  const started = await task.enter({ isHost: hostProvided });
+  if (!started) {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
     });
@@ -19213,7 +26145,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
         const hostRet = rsc0.openAt(flags3, result4, flags5, flags6);
         subtask?.setHostPendingResult(hostRet);
         return hostRet;
-      }),
+      }, 0),
     })
     ;
     ret = hostRet7 !== null && typeof hostRet7 === 'object' && (hostRet7.tag === 'ok' || hostRet7.tag === 'err')
@@ -19252,6 +26184,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
       
       var handle8 = e[symbolRscHandle];
       if (!handle8) {
+        
         const rep = (e[symbolRscRep] ?? ++captureCnt6) >>> 0;
         captureTable6.set(rep, e);
         handle8 = rscTableCreateOwn(handleTable6, rep);
@@ -19538,31 +26471,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
           } else {
             const e = variant10;
             
-            var encodeRes = await _utf8AllocateAndEncodeAsync(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0Async(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
             var ptr9= encodeRes.ptr;
             var len9 = encodeRes.len;
             
@@ -19589,11 +26498,11 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant12, valueType: typeof variant12});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant12, valueType: typeof variant12});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.open-at"][Instruction::AsyncTaskReturn]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.open-at"][Instruction::AsyncTaskReturn]', {
     funcName: '[task-return][method]descriptor.open-at',
     paramCount: 5,
     componentIdx: 0,
@@ -19602,7 +26511,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   });
   
   if (hostProvided) {
-    _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
       task: task.id(),
       subtask: subtask?.id(),
       result: ret,
@@ -19641,7 +26550,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   
   queueMicrotask(async (resolve, reject) => {
     try {
-      _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
         fnName: '[task-return][method]descriptor.open-at',
         componentInstanceIdx: 0,
         taskID: task.id(),
@@ -19655,7 +26564,7 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
         callbackResult: ret,
       });
     } catch (err) {
-      _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
     }
   });
   
@@ -19671,21 +26580,22 @@ const _trampoline70 = async function(arg0, arg1, arg2, arg3, arg4, arg5, arg6) {
   return taskRes;
   
 }
-_trampoline70.fnName = 'wasi:filesystem/types@0.3.0#openAt';
+_trampoline91.fnName = 'wasi:filesystem/types@0.3.0#openAt';
 
-const _trampoline71 = async function(arg0, arg1) {
+const _trampoline92 = async function(arg0, arg1) {
   var handle1 = arg0;
   
-  var rep2 = handleTable6[(handle1 << 1) + 1] % T_OWN;
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
   var rsc0 = captureTable6.get(rep2);
   if (!rsc0) {
     rsc0 = Object.create(Descriptor.prototype);
     Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
     Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
   }
   
   curResourceBorrows.push(rsc0);
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash"] [Instruction::CallInterface] (async, @ enter)');
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -19698,7 +26608,7 @@ const _trampoline71 = async function(arg0, arg1) {
       componentIdx: -1,
       isAsync: true,
       entryFnName: 'metadataHash',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'result-catch-handler',
       callingWasmExport: false,
@@ -19730,7 +26640,7 @@ const _trampoline71 = async function(arg0, arg1) {
   
   const started = await task.enter({ isHost: hostProvided });
   if (!started) {
-    _debugLog('[Instruction::CallInterface] failed to enter task', {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
     });
@@ -19749,7 +26659,7 @@ const _trampoline71 = async function(arg0, arg1) {
         const hostRet = rsc0.metadataHash();
         subtask?.setHostPendingResult(hostRet);
         return hostRet;
-      }),
+      }, 0),
     })
     ;
     ret = hostRet3 !== null && typeof hostRet3 === 'object' && (hostRet3.tag === 'ok' || hostRet3.tag === 'err')
@@ -20062,31 +26972,7 @@ const _trampoline71 = async function(arg0, arg1) {
           } else {
             const e = variant6;
             
-            var encodeRes = await _utf8AllocateAndEncodeAsync(e, ((...args) => {
-              const state = getOrCreateAsyncState(0);
-              const previousMayLeave = state.mayLeave;
-              const meta = _getGlobalCurrentThreadMeta(0);
-              const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-              const previousStorage = thread?.storage;
-              if (thread) { thread.storage = [0, 0]; }
-              state.mayLeave = false;
-              const restore = () => {
-                state.mayLeave = previousMayLeave;
-                if (thread) { thread.storage = previousStorage; }
-              };
-              let result;
-              try {
-                result = realloc0Async(...args);
-              } catch (err) {
-                restore();
-                throw err;
-              }
-              if (result && typeof result.then === 'function') {
-                return Promise.resolve(result).finally(restore);
-              }
-              restore();
-              return result;
-            }), memory0);
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
             var ptr5= encodeRes.ptr;
             var len5 = encodeRes.len;
             
@@ -20113,11 +26999,11 @@ const _trampoline71 = async function(arg0, arg1) {
       break;
     }
     default: {
-      _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant8, valueType: typeof variant8});
       throw new TypeError('invalid variant specified for result');
     }
   }
-  _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash"][Instruction::AsyncTaskReturn]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash"][Instruction::AsyncTaskReturn]', {
     funcName: '[task-return][method]descriptor.metadata-hash',
     paramCount: 5,
     componentIdx: 0,
@@ -20126,7 +27012,7 @@ const _trampoline71 = async function(arg0, arg1) {
   });
   
   if (hostProvided) {
-    _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
       task: task.id(),
       subtask: subtask?.id(),
       result: ret,
@@ -20165,7 +27051,7 @@ const _trampoline71 = async function(arg0, arg1) {
   
   queueMicrotask(async (resolve, reject) => {
     try {
-      _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
         fnName: '[task-return][method]descriptor.metadata-hash',
         componentInstanceIdx: 0,
         taskID: task.id(),
@@ -20179,7 +27065,7 @@ const _trampoline71 = async function(arg0, arg1) {
         callbackResult: ret,
       });
     } catch (err) {
-      _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
     }
   });
   
@@ -20195,10 +27081,37 @@ const _trampoline71 = async function(arg0, arg1) {
   return taskRes;
   
 }
-_trampoline71.fnName = 'wasi:filesystem/types@0.3.0#metadataHash';
+_trampoline92.fnName = 'wasi:filesystem/types@0.3.0#metadataHash';
 
-const _trampoline72 = function(arg0) {
-  _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-environment"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline93 = async function(arg0, arg1, arg2, arg3, arg4) {
+  var handle1 = arg0;
+  
+  var rep2 = rscTableGet(handleTable6, handle1).rep;
+  var rsc0 = captureTable6.get(rep2);
+  if (!rsc0) {
+    rsc0 = Object.create(Descriptor.prototype);
+    Object.defineProperty(rsc0, symbolRscHandle, { writable: true, value: handle1});
+    Object.defineProperty(rsc0, symbolRscRep, { writable: true, value: rep2});
+    
+  }
+  
+  curResourceBorrows.push(rsc0);
+  if ((arg1 & 4294967294) !== 0) {
+    throw new TypeError('flags have extraneous bits set');
+  }
+  var flags3 = {
+    symlinkFollow: Boolean(arg1 & 1),
+  };
+  var ptr4 = (arg2 >>> 0) >>> 0;
+  var len4 = arg3 >>> 0;
+  
+  var buffer4 = memory0.buffer;
+  if (ptr4 + len4 * 1 > buffer4.byteLength) {
+    throw new WebAssemblyRuntimeError('string pointer/length out of bounds of memory');
+  }
+  
+  var result4 = _decodeUtf8(TEXT_DECODER_UTF8, new Uint8Array(buffer4, ptr4, len4));
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash-at"] [Instruction::CallInterface] (async, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20209,11 +27122,11 @@ const _trampoline72 = function(arg0) {
   const createTask = () => {
     ({ task, threadID } = createNewCurrentImplicitThread({
       componentIdx: -1,
-      isAsync: false,
-      entryFnName: 'getEnvironment',
-      getCallbackFn: () => null,
+      isAsync: true,
+      entryFnName: 'metadataHashAt',
+      
       callbackFnName: null,
-      errHandling: 'none',
+      errHandling: 'result-catch-handler',
       callingWasmExport: false,
     }));
   };
@@ -20240,161 +27153,463 @@ const _trampoline72 = function(arg0) {
     }
   }
   
-  const started = task.enterSync();
+  
+  const started = await task.enter({ isHost: hostProvided });
+  if (!started) {
+    DEBUG: _debugLog('[Instruction::CallInterface] failed to enter task', {
+      taskID: task.id(),
+      subtaskID: task.getParentSubtask()?.id(),
+    });
+    // (the deadlock detector records why entry was given up on)
+    throw task.isErrored() ?? new Error("failed to enter task");
+  }
+  
   let ret;
   
-  
   try {
-    ret = _withGlobalCurrentThreadMeta({
+    const hostRet5 = await  _withGlobalCurrentThreadMetaAsync({
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getEnvironment()),
+      fn: () => _trackHostOperation(() => {
+        const hostRet = rsc0.metadataHashAt(flags3, result4);
+        subtask?.setHostPendingResult(hostRet);
+        return hostRet;
+      }, 0),
     })
     ;
-  } catch (err) {
-    
-    _debugLog('[Instruction::CallInterface] error during sync call', {
-      taskID: task.id(),
-      subtaskID: task.getParentSubtask()?.id(),
-      err,
-    });
-    getOrCreateAsyncState(0).markTrapped(err);
-    task.setErrored(err);
-    task.reject(err);
-    task.exit();
-    throw err;
-    
+    ret = hostRet5 !== null && typeof hostRet5 === 'object' && (hostRet5.tag === 'ok' || hostRet5.tag === 'err')
+    ? hostRet5
+    : { tag: 'ok', val: hostRet5};
+  } catch (e) {
+    if (getOrCreateAsyncState(0).markTrapped(e)) { throw e; }
+    ret = { tag: 'err', val: getErrorPayload(e) };
   }
   
   getOrCreateAsyncState(0).throwIfInterrupted();
-  var vec3 = ret;
-  var len3 = vec3.length;
-  var result3 = ((...args) => {
-    const state = getOrCreateAsyncState(0);
-    const previousMayLeave = state.mayLeave;
-    const meta = _getGlobalCurrentThreadMeta(0);
-    const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-    const previousStorage = thread?.storage;
-    if (thread) { thread.storage = [0, 0]; }
-    state.mayLeave = false;
-    const restore = () => {
-      state.mayLeave = previousMayLeave;
-      if (thread) { thread.storage = previousStorage; }
-    };
-    let result;
-    try {
-      result = realloc0(...args);
-    } catch (err) {
-      restore();
-      throw err;
+  for (const entry of curResourceBorrows) {
+    const rsc = entry.rsc ?? entry;
+    if (entry.drop) {
+      if (rsc[symbolRscHandle]) {
+        entry.drop(rsc[symbolRscHandle]);
+      }
     }
-    if (result && typeof result.then === 'function') {
-      return Promise.resolve(result).finally(restore);
+    rsc[symbolRscHandle] = undefined;
+  }
+  curResourceBorrows = [];
+  var variant10 = ret;
+  let variant10_0;
+  let variant10_1;
+  let variant10_2;
+  let variant10_3;
+  let variant10_4;
+  switch (variant10.tag) {
+    case 'ok': {
+      const e = variant10.val;
+      var {lower: v6_0, upper: v6_1 } = e;
+      variant10_0 = 0;
+      variant10_1 = toUint64(v6_0);
+      variant10_2 = toUint64(v6_1);
+      variant10_3 = 0;
+      variant10_4 = 0;
+      
+      break;
     }
-    restore();
-    return result;
-  })(0, 0, 4, len3 * 16);
-  
-  result3>>>= 0;
-  if (result3 % 4 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-  if (result3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - result3) / 16)) {
-    throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+    case 'err': {
+      const e = variant10.val;
+      var variant9 = e;
+      let variant9_0;
+      let variant9_1;
+      let variant9_2;
+      let variant9_3;
+      switch (variant9.tag) {
+        case 'access': {
+          variant9_0 = 0;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'already': {
+          variant9_0 = 1;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'bad-descriptor': {
+          variant9_0 = 2;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'busy': {
+          variant9_0 = 3;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'deadlock': {
+          variant9_0 = 4;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'quota': {
+          variant9_0 = 5;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'exist': {
+          variant9_0 = 6;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'file-too-large': {
+          variant9_0 = 7;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'illegal-byte-sequence': {
+          variant9_0 = 8;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'in-progress': {
+          variant9_0 = 9;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'interrupted': {
+          variant9_0 = 10;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'invalid': {
+          variant9_0 = 11;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'io': {
+          variant9_0 = 12;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'is-directory': {
+          variant9_0 = 13;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'loop': {
+          variant9_0 = 14;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'too-many-links': {
+          variant9_0 = 15;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'message-size': {
+          variant9_0 = 16;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'name-too-long': {
+          variant9_0 = 17;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'no-device': {
+          variant9_0 = 18;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'no-entry': {
+          variant9_0 = 19;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'no-lock': {
+          variant9_0 = 20;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'insufficient-memory': {
+          variant9_0 = 21;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'insufficient-space': {
+          variant9_0 = 22;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'not-directory': {
+          variant9_0 = 23;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'not-empty': {
+          variant9_0 = 24;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'not-recoverable': {
+          variant9_0 = 25;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'unsupported': {
+          variant9_0 = 26;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'no-tty': {
+          variant9_0 = 27;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'no-such-device': {
+          variant9_0 = 28;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'overflow': {
+          variant9_0 = 29;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'not-permitted': {
+          variant9_0 = 30;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'pipe': {
+          variant9_0 = 31;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'read-only': {
+          variant9_0 = 32;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'invalid-seek': {
+          variant9_0 = 33;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'text-file-busy': {
+          variant9_0 = 34;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'cross-device': {
+          variant9_0 = 35;
+          variant9_1 = 0;
+          variant9_2 = 0;
+          variant9_3 = 0;
+          break;
+        }
+        case 'other': {
+          const e = variant9.val;
+          var variant8 = e;
+          let variant8_0;
+          let variant8_1;
+          let variant8_2;
+          if (variant8 === null || variant8=== undefined) {
+            variant8_0 = 0;
+            variant8_1 = 0;
+            variant8_2 = 0;
+          } else {
+            const e = variant8;
+            
+            var encodeRes = await _utf8AllocateAndEncodeAsync(e, realloc0Async, memory0);
+            var ptr7= encodeRes.ptr;
+            var len7 = encodeRes.len;
+            
+            variant8_0 = 1;
+            variant8_1 = ptr7;
+            variant8_2 = len7;
+          }
+          variant9_0 = 36;
+          variant9_1 = variant8_0;
+          variant9_2 = variant8_1;
+          variant9_3 = variant8_2;
+          break;
+        }
+        default: {
+          throw new TypeError(`invalid variant tag value \`${JSON.stringify(variant9.tag)}\` (received \`${variant9}\`) specified for \`ErrorCode\``);
+        }
+      }
+      variant10_0 = 1;
+      variant10_1 = BigInt(variant9_0);
+      variant10_2 = BigInt(variant9_1);
+      variant10_3 = variant9_2;
+      variant10_4 = variant9_3;
+      
+      break;
+    }
+    default: {
+      DEBUG: _debugLog("ERROR: invalid value (expected result as object with 'tag' member)", { value: variant10, valueType: typeof variant10});
+      throw new TypeError('invalid variant specified for result');
+    }
   }
-  
-  if (result3 < 0 || len3 < 0 || len3 > 16777215 || result3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - result3) / 16)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
-  for (let i = 0; i < vec3.length; i++) {
-    const e = vec3[i];
-    const base = result3 + i * 16;var [tuple0_0, tuple0_1] = e;
-    
-    var encodeRes = _utf8AllocateAndEncode(tuple0_0, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
-    var ptr1= encodeRes.ptr;
-    var len1 = encodeRes.len;
-    
-    dataView(memory0).setUint32((base) + 4, len1, true);
-    dataView(memory0).setUint32((base) + 0, ptr1, true);
-    
-    var encodeRes = _utf8AllocateAndEncode(tuple0_1, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
-    var ptr2= encodeRes.ptr;
-    var len2 = encodeRes.len;
-    
-    dataView(memory0).setUint32((base) + 12, len2, true);
-    dataView(memory0).setUint32((base) + 8, ptr2, true);
-  }
-  dataView(memory0).setUint32(((arg0 >>> 0)) + 4, len3, true);
-  dataView(memory0).setUint32(((arg0 >>> 0)) + 0, result3, true);
-  _debugLog('[iface="wasi:cli/environment@0.3.0", function="get-environment"][Instruction::Return]', {
-    funcName: 'get-environment',
-    paramCount: 0,
-    async: false,
-    postReturn: false
+  DEBUG: _debugLog('[iface="wasi:filesystem/types@0.3.0", function="[method]descriptor.metadata-hash-at"][Instruction::AsyncTaskReturn]', {
+    funcName: '[task-return][method]descriptor.metadata-hash-at',
+    paramCount: 5,
+    componentIdx: 0,
+    postReturn: false,
+    hostProvided,
   });
-  task.resolve([ret]);
-  task.exit();
+  
+  if (hostProvided) {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+      task: task.id(),
+      subtask: subtask?.id(),
+      result: ret,
+    })
+    task.resolve([ret]);
+    task.exit();
+    return ret;
+  }
+  
+  // An async lift without a callback (stackful) is done when its core
+  // function returns, but that function returns no values: the result
+  // comes only from `task.return`, and returning without having called
+  // it traps (`task.exit()` throws in that case).
+  if (!task.hasCallback()) {
+    if (!task.isResolvedState() && ret !== undefined) {
+      // (legacy: a core function that returns its result directly)
+      
+      task.resolve([ret]);
+      task.exit();
+      return ret;
+    }
+    task.exit();
+    let taskRes = await task.completionPromise();
+    if (task.getErrHandling() === 'throw-result-err') {
+      if (typeof taskRes !== 'object') {
+        return taskRes;
+      }
+      if (taskRes.tag === 'err') { throw taskRes.val;}
+      if (taskRes.tag === 'ok') { taskRes = taskRes.val; }
+    }
+    return taskRes;
+  }
+  
+  const componentState = getOrCreateAsyncState(0);
+  if (!componentState) { throw new Error('failed to lookup current component state'); }
+  
+  queueMicrotask(async (resolve, reject) => {
+    try {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+        fnName: '[task-return][method]descriptor.metadata-hash-at',
+        componentInstanceIdx: 0,
+        taskID: task.id(),
+      });
+      await _driverLoop({
+        componentInstanceIdx: 0,
+        componentState,
+        task,
+        fnName: '[task-return][method]descriptor.metadata-hash-at',
+        isAsync: true,
+        callbackResult: ret,
+      });
+    } catch (err) {
+      DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+    }
+  });
+  
+  let taskRes = await task.completionPromise();
+  if (task.getErrHandling() === 'throw-result-err') {
+    if (typeof taskRes !== 'object') {
+      return taskRes;
+    }
+    if (taskRes.tag === 'err') { throw taskRes.val;}
+    if (taskRes.tag === 'ok') { taskRes = taskRes.val; }
+  }
+  
+  return taskRes;
+  
 }
-_trampoline72.fnName = 'wasi:cli/environment@0.3.0#getEnvironment';
-
+_trampoline93.fnName = 'wasi:filesystem/types@0.3.0#metadataHashAt';
 const handleTable4 = [T_FLAG, 0];
 handleTable4._createdReps = new Set();
 handleTable4._componentIdx = 0;
 
-
-const captureTable4= new Map();
+const captureTable4 = new Map();
 let captureCnt4= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable4, captures: captureTable4 });
 HANDLE_TABLES[4] = handleTable4;
 
-const _trampoline73 = function(arg0) {
-  _debugLog('[iface="wasi:cli/terminal-stdin@0.3.0", function="get-terminal-stdin"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline94 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stdin@0.3.0", function="get-terminal-stdin"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20407,7 +27622,7 @@ const _trampoline73 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getTerminalStdin',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -20445,12 +27660,12 @@ const _trampoline73 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getTerminalStdin()),
+      fn: () => _trackHostOperation(() => getTerminalStdin(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -20478,6 +27693,7 @@ const _trampoline73 = function(arg0) {
     
     var handle0 = e[symbolRscHandle];
     if (!handle0) {
+      
       const rep = (e[symbolRscRep] ?? ++captureCnt4) >>> 0;
       captureTable4.set(rep, e);
       handle0 = rscTableCreateOwn(handleTable4, rep);
@@ -20485,7 +27701,7 @@ const _trampoline73 = function(arg0) {
     
     dataView(memory0).setInt32(((arg0 >>> 0)) + 4, handle0, true);
   }
-  _debugLog('[iface="wasi:cli/terminal-stdin@0.3.0", function="get-terminal-stdin"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stdin@0.3.0", function="get-terminal-stdin"][Instruction::Return]', {
     funcName: 'get-terminal-stdin',
     paramCount: 0,
     async: false,
@@ -20494,21 +27710,19 @@ const _trampoline73 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline73.fnName = 'wasi:cli/terminal-stdin@0.3.0#getTerminalStdin';
-
+_trampoline94.fnName = 'wasi:cli/terminal-stdin@0.3.0#getTerminalStdin';
 const handleTable5 = [T_FLAG, 0];
 handleTable5._createdReps = new Set();
 handleTable5._componentIdx = 0;
 
-
-const captureTable5= new Map();
+const captureTable5 = new Map();
 let captureCnt5= 0;
 
 STORE_TRAP.resourceTables.push({ handles: handleTable5, captures: captureTable5 });
 HANDLE_TABLES[5] = handleTable5;
 
-const _trampoline74 = function(arg0) {
-  _debugLog('[iface="wasi:cli/terminal-stdout@0.3.0", function="get-terminal-stdout"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline95 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stdout@0.3.0", function="get-terminal-stdout"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20521,7 +27735,7 @@ const _trampoline74 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getTerminalStdout',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -20559,12 +27773,12 @@ const _trampoline74 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getTerminalStdout()),
+      fn: () => _trackHostOperation(() => getTerminalStdout(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -20592,6 +27806,7 @@ const _trampoline74 = function(arg0) {
     
     var handle0 = e[symbolRscHandle];
     if (!handle0) {
+      
       const rep = (e[symbolRscRep] ?? ++captureCnt5) >>> 0;
       captureTable5.set(rep, e);
       handle0 = rscTableCreateOwn(handleTable5, rep);
@@ -20599,7 +27814,7 @@ const _trampoline74 = function(arg0) {
     
     dataView(memory0).setInt32(((arg0 >>> 0)) + 4, handle0, true);
   }
-  _debugLog('[iface="wasi:cli/terminal-stdout@0.3.0", function="get-terminal-stdout"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stdout@0.3.0", function="get-terminal-stdout"][Instruction::Return]', {
     funcName: 'get-terminal-stdout',
     paramCount: 0,
     async: false,
@@ -20608,10 +27823,10 @@ const _trampoline74 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline74.fnName = 'wasi:cli/terminal-stdout@0.3.0#getTerminalStdout';
+_trampoline95.fnName = 'wasi:cli/terminal-stdout@0.3.0#getTerminalStdout';
 
-const _trampoline75 = function(arg0) {
-  _debugLog('[iface="wasi:cli/terminal-stderr@0.3.0", function="get-terminal-stderr"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline96 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stderr@0.3.0", function="get-terminal-stderr"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20624,7 +27839,7 @@ const _trampoline75 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getTerminalStderr',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -20662,12 +27877,12 @@ const _trampoline75 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getTerminalStderr()),
+      fn: () => _trackHostOperation(() => getTerminalStderr(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -20695,6 +27910,7 @@ const _trampoline75 = function(arg0) {
     
     var handle0 = e[symbolRscHandle];
     if (!handle0) {
+      
       const rep = (e[symbolRscRep] ?? ++captureCnt5) >>> 0;
       captureTable5.set(rep, e);
       handle0 = rscTableCreateOwn(handleTable5, rep);
@@ -20702,7 +27918,7 @@ const _trampoline75 = function(arg0) {
     
     dataView(memory0).setInt32(((arg0 >>> 0)) + 4, handle0, true);
   }
-  _debugLog('[iface="wasi:cli/terminal-stderr@0.3.0", function="get-terminal-stderr"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:cli/terminal-stderr@0.3.0", function="get-terminal-stderr"][Instruction::Return]', {
     funcName: 'get-terminal-stderr',
     paramCount: 0,
     async: false,
@@ -20711,10 +27927,10 @@ const _trampoline75 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline75.fnName = 'wasi:cli/terminal-stderr@0.3.0#getTerminalStderr';
+_trampoline96.fnName = 'wasi:cli/terminal-stderr@0.3.0#getTerminalStderr';
 
-const _trampoline76 = function(arg0) {
-  _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline97 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="now"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20727,7 +27943,7 @@ const _trampoline76 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'now$1',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -20765,12 +27981,12 @@ const _trampoline76 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => now$1()),
+      fn: () => _trackHostOperation(() => now$1(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -20787,7 +28003,7 @@ const _trampoline76 = function(arg0) {
   var {seconds: v0_0, nanoseconds: v0_1 } = ret;
   dataView(memory0).setBigInt64(((arg0 >>> 0)) + 0, toInt64(v0_0), true);
   dataView(memory0).setInt32(((arg0 >>> 0)) + 8, toUint32(v0_1), true);
-  _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="now"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:clocks/system-clock@0.3.0", function="now"][Instruction::Return]', {
     funcName: 'now',
     paramCount: 0,
     async: false,
@@ -20796,10 +28012,10 @@ const _trampoline76 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline76.fnName = 'wasi:clocks/system-clock@0.3.0#now$1';
+_trampoline97.fnName = 'wasi:clocks/system-clock@0.3.0#now$1';
 
-const _trampoline77 = function(arg0) {
-  _debugLog('[iface="wasi:filesystem/preopens@0.3.0", function="get-directories"] [Instruction::CallInterface] (sync, @ enter)');
+const _trampoline98 = function(arg0) {
+  DEBUG: _debugLog('[iface="wasi:filesystem/preopens@0.3.0", function="get-directories"] [Instruction::CallInterface] (sync, @ enter)');
   const hostProvided = true;
   
   let parentTask;
@@ -20812,7 +28028,7 @@ const _trampoline77 = function(arg0) {
       componentIdx: -1,
       isAsync: false,
       entryFnName: 'getDirectories',
-      getCallbackFn: () => null,
+      
       callbackFnName: null,
       errHandling: 'none',
       callingWasmExport: false,
@@ -20850,12 +28066,12 @@ const _trampoline77 = function(arg0) {
       componentIdx: task.componentIdx(),
       taskID: task.id(),
       threadID,
-      fn: () => _trackHostOperation(() => getDirectories()),
+      fn: () => _trackHostOperation(() => getDirectories(), 0),
     })
     ;
   } catch (err) {
     
-    _debugLog('[Instruction::CallInterface] error during sync call', {
+    DEBUG: _debugLog('[Instruction::CallInterface] error during sync call', {
       taskID: task.id(),
       subtaskID: task.getParentSubtask()?.id(),
       err,
@@ -20871,40 +28087,15 @@ const _trampoline77 = function(arg0) {
   getOrCreateAsyncState(0).throwIfInterrupted();
   var vec3 = ret;
   var len3 = vec3.length;
-  var result3 = ((...args) => {
-    const state = getOrCreateAsyncState(0);
-    const previousMayLeave = state.mayLeave;
-    const meta = _getGlobalCurrentThreadMeta(0);
-    const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-    const previousStorage = thread?.storage;
-    if (thread) { thread.storage = [0, 0]; }
-    state.mayLeave = false;
-    const restore = () => {
-      state.mayLeave = previousMayLeave;
-      if (thread) { thread.storage = previousStorage; }
-    };
-    let result;
-    try {
-      result = realloc0(...args);
-    } catch (err) {
-      restore();
-      throw err;
-    }
-    if (result && typeof result.then === 'function') {
-      return Promise.resolve(result).finally(restore);
-    }
-    restore();
-    return result;
-  })(0, 0, 4, len3 * 12);
-  
-  result3>>>= 0;
-  if (result3 % 4 !== 0) { throw new WebAssemblyRuntimeError('realloc return: result not aligned'); }
-  if (result3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - result3) / 12)) {
-    throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
+  var result3 = realloc0(0, 0, 4, len3 * 12);
+  result3 >>>= 0;
+  if (result3 % 4 !== 0) throw new WebAssemblyRuntimeError('realloc return: result not aligned');
+  {
+    const remaining = memory0.buffer.byteLength - result3;
+    if (remaining < 0 || len3 > Math.floor(remaining / 12)) throw new WebAssemblyRuntimeError('realloc return: beyond end of memory');
   }
-  
   if (result3 < 0 || len3 < 0 || len3 > 22369621 || result3 > memory0.buffer.byteLength || len3 > Math.floor((memory0.buffer.byteLength - result3) / 12)) throw new WebAssemblyRuntimeError('wasm trap: out of bounds memory access');
-  for (let i = 0; i < vec3.length; i++) {
+  for (let i = 0; i < len3; i++) {
     const e = vec3[i];
     const base = result3 + i * 12;var [tuple0_0, tuple0_1] = e;
     
@@ -20915,6 +28106,7 @@ const _trampoline77 = function(arg0) {
     
     var handle1 = tuple0_0[symbolRscHandle];
     if (!handle1) {
+      
       const rep = (tuple0_0[symbolRscRep] ?? ++captureCnt6) >>> 0;
       captureTable6.set(rep, tuple0_0);
       handle1 = rscTableCreateOwn(handleTable6, rep);
@@ -20922,31 +28114,7 @@ const _trampoline77 = function(arg0) {
     
     dataView(memory0).setInt32((base) + 0, handle1, true);
     
-    var encodeRes = _utf8AllocateAndEncode(tuple0_1, ((...args) => {
-      const state = getOrCreateAsyncState(0);
-      const previousMayLeave = state.mayLeave;
-      const meta = _getGlobalCurrentThreadMeta(0);
-      const thread = meta && getCurrentThread(meta.componentIdx, meta.threadID, meta.taskID)?.thread;
-      const previousStorage = thread?.storage;
-      if (thread) { thread.storage = [0, 0]; }
-      state.mayLeave = false;
-      const restore = () => {
-        state.mayLeave = previousMayLeave;
-        if (thread) { thread.storage = previousStorage; }
-      };
-      let result;
-      try {
-        result = realloc0(...args);
-      } catch (err) {
-        restore();
-        throw err;
-      }
-      if (result && typeof result.then === 'function') {
-        return Promise.resolve(result).finally(restore);
-      }
-      restore();
-      return result;
-    }), memory0);
+    var encodeRes = _utf8AllocateAndEncode(tuple0_1, realloc0, memory0);
     var ptr2= encodeRes.ptr;
     var len2 = encodeRes.len;
     
@@ -20955,7 +28123,7 @@ const _trampoline77 = function(arg0) {
   }
   dataView(memory0).setUint32(((arg0 >>> 0)) + 4, len3, true);
   dataView(memory0).setUint32(((arg0 >>> 0)) + 0, result3, true);
-  _debugLog('[iface="wasi:filesystem/preopens@0.3.0", function="get-directories"][Instruction::Return]', {
+  DEBUG: _debugLog('[iface="wasi:filesystem/preopens@0.3.0", function="get-directories"][Instruction::Return]', {
     funcName: 'get-directories',
     paramCount: 0,
     async: false,
@@ -20964,21 +28132,17 @@ const _trampoline77 = function(arg0) {
   task.resolve([ret]);
   task.exit();
 }
-_trampoline77.fnName = 'wasi:filesystem/preopens@0.3.0#getDirectories';
+_trampoline98.fnName = 'wasi:filesystem/preopens@0.3.0#getDirectories';
 let exports2;
 let callback_0;
-
 const handleTable7 = [T_FLAG, 0];
 handleTable7._createdReps = new Set();
 handleTable7._componentIdx = 1;
-
 STORE_TRAP.resourceTables.push({ handles: handleTable7, captures: captureTable1 });
 HANDLE_TABLES[7] = handleTable7;
-
 const handleTable8 = [T_FLAG, 0];
 handleTable8._createdReps = new Set();
 handleTable8._componentIdx = 1;
-
 STORE_TRAP.resourceTables.push({ handles: handleTable8, captures: captureTable2 });
 HANDLE_TABLES[8] = handleTable8;
 let exports2Hook0;
@@ -20988,7 +28152,8 @@ async function handle(arg0) {
   const hostProvided = false;
   getOrCreateAsyncState(0).throwIfTrapped();
   
-  const { task, threadID } = createNewCurrentImplicitThread({
+  // The implicit thread is indexed once the task enters.
+  const { task } = createNewCurrentImplicitThread({
     componentIdx: 0,
     isAsync: true,
     isManualAsync: true,
@@ -20998,15 +28163,17 @@ async function handle(arg0) {
     callbackFnName: callback_0,
     errHandling: 'throw-result-err',
     callingWasmExport: true,
+    stringEncoding: 'utf8',
+    indexOnEntry: true,
   });
+  
   task.setCalleeIsAsync(true);
   task.setFuncTypeIsAsync(true);
-  task.setReturnResultTypeIdx(51);
-  
+  task.setReturnResultTypeIdx(37);
   
   const started = await task.enter();
   if (!started) {
-    _debugLog('[Instruction::AsyncTaskReturn] failed to enter task', {
+    DEBUG: _debugLog('[Instruction::AsyncTaskReturn] failed to enter task', {
       taskID: task.id(),
       subtaskID: task.currentSubtask()?.id(),
     });
@@ -21024,13 +28191,11 @@ async function handle(arg0) {
     throw err;
   }
   
+  const threadID = task.defaultThread().id();
   CURRENT_TASK_MAY_BLOCK.value = task.mayBlock() ? 1 : 0;
-  
-  if (0!== null) {
-    task.setReturnMemoryIdx(0);
-    task.setReturnMemory((() => memory0)());
-  }
-  
+  task.setReturnMemoryIdx(0);
+  task.setReturnMemory((() => memory0)());
+  task.setLiftMemory((() => memory0)() ?? null);
   
   const finishCompletion = async () => {
     let taskRes = await task.completionPromise();
@@ -21058,12 +28223,13 @@ async function handle(arg0) {
         
         var handle0 = arg0[symbolRscHandle];
         if (!handle0) {
+          
           const rep = (arg0[symbolRscRep] ?? ++captureCnt1) >>> 0;
           captureTable1.set(rep, arg0);
           handle0 = rscTableCreateOwn(handleTable1, rep);
         }
         
-        _debugLog('[iface="wasi:http/handler@0.3.0", function="handle"][Instruction::CallWasm] enter', {
+        DEBUG: _debugLog('[iface="wasi:http/handler@0.3.0", function="handle"][Instruction::CallWasm] enter', {
           funcName: 'handle',
           paramCount: 1,
           async: true,
@@ -21081,7 +28247,7 @@ async function handle(arg0) {
           });
         } catch (err) {
           
-          _debugLog('[Instruction::CallWasm] error during async call', {
+          DEBUG: _debugLog('[Instruction::CallWasm] error during async call', {
             taskID: task.id(),
             err,
           });
@@ -21092,9 +28258,9 @@ async function handle(arg0) {
           return task.completionPromise();
           
         }
-        task.endFirstSlice();
+        task.endInitialInvocation();
         
-        _debugLog('[iface="wasi:http/handler@0.3.0", function="handle"][Instruction::AsyncTaskReturn]', {
+        DEBUG: _debugLog('[iface="wasi:http/handler@0.3.0", function="handle"][Instruction::AsyncTaskReturn]', {
           funcName: 'handle',
           paramCount: 1,
           componentIdx: 0,
@@ -21103,7 +28269,7 @@ async function handle(arg0) {
         });
         
         if (hostProvided) {
-          _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
+          DEBUG: _debugLog('[Instruction::AsyncTaskReturn] signaling host-provided async return completion', {
             task: task.id(),
             subtask: subtask?.id(),
             result: ret,
@@ -21142,7 +28308,7 @@ async function handle(arg0) {
         
         queueMicrotask(async (resolve, reject) => {
           try {
-            _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
+            DEBUG: _debugLog("[Instruction::AsyncTaskReturn] starting driver loop", {
               fnName: 'handle',
               componentInstanceIdx: 0,
               taskID: task.id(),
@@ -21156,7 +28322,7 @@ async function handle(arg0) {
               callbackResult: ret,
             });
           } catch (err) {
-            _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
+            DEBUG: _debugLog("[Instruction::AsyncTaskReturn] driver loop call failure", { err });
           }
         });
         
@@ -21193,7 +28359,6 @@ async function handle(arg0) {
 function trampoline0(handle) {
   const handleEntry = rscTableRemove(handleTable0, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable0.get(handleEntry.rep);
     if (rsc) {
       captureTable0.delete(handleEntry.rep);
@@ -21207,7 +28372,6 @@ function trampoline0(handle) {
 function trampoline1(handle) {
   const handleEntry = rscTableRemove(handleTable1, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable1.get(handleEntry.rep);
     if (rsc) {
       captureTable1.delete(handleEntry.rep);
@@ -21221,7 +28385,6 @@ function trampoline1(handle) {
 function trampoline2(handle) {
   const handleEntry = rscTableRemove(handleTable2, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable2.get(handleEntry.rep);
     if (rsc) {
       captureTable2.delete(handleEntry.rep);
@@ -21250,10 +28413,16 @@ let trampoline3 = _lowerImportBackwardsCompat.bind(null, {
   getReallocFn: undefined,
   importFn: _trampoline3,
 });
-function trampoline4(handle) {
+
+const trampoline4Cancel = subtaskCancel.bind(null, 0, false);
+const trampoline4 = _conditionalSuspending1I32ToI32(
+_guardTrap(0, trampoline4Cancel, true),
+_suspendingImport(0, (subtaskRep) => trampoline4Cancel(subtaskRep, true)),
+);
+
+function trampoline5(handle) {
   const handleEntry = rscTableRemove(handleTable3, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable3.get(handleEntry.rep);
     if (rsc) {
       captureTable3.delete(handleEntry.rep);
@@ -21264,7 +28433,7 @@ function trampoline4(handle) {
     }
   }
 }
-const trampoline5 = streamNew.bind(null, {
+const trampoline6 = streamNew.bind(null, {
   streamTableIdx: 0,
   callerComponentIdx: 0,
   elemMeta: {
@@ -21283,9 +28452,9 @@ const trampoline5 = streamNew.bind(null, {
 });
 
 
-const trampoline6 = futureNew.bind(null, {
+const trampoline7 = futureNew.bind(null, {
   componentIdx: 0,
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -21299,7 +28468,7 @@ const trampoline6 = futureNew.bind(null, {
           classNameFn: () => Fields,
           createResourceFn: 
           (handle) => {
-            const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+            const rep = handleTable0[handle * 2 + 1] % T_OWN;
             let resourceObj = captureTable0.get(rep);
             if (!resourceObj) {
               resourceObj = Object.create(Fields.prototype);
@@ -21934,7 +29103,7 @@ const trampoline6 = futureNew.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(3))',
+    payloadTypeName: 'Result(TypeResultIndex(2))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -21946,11 +29115,11 @@ const trampoline6 = futureNew.bind(null, {
   },
 });
 
-let trampoline7 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 7,
+let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 8,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline7.manuallyAsync,
+  isManualAsync: _trampoline8.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
@@ -21979,13 +29148,48 @@ let trampoline7 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline7,
+  importFn: _trampoline8,
 });
-let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 8,
+let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 9,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline8.manuallyAsync,
+  isManualAsync: _trampoline9.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 3,
+    lowerFn: 
+    function lowerImportedOwnedHost_RequestOptions(obj) {
+      if (!(obj instanceof RequestOptions)) {
+        throw new TypeError('Resource error: Not a valid \"RequestOptions\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt3) >>> 0;
+        captureTable3.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable3, rep);
+      }
+      return handle;
+    }
+    ,
+  })],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline9,
+});
+let trampoline10 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 10,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline10.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 3)],
   resultLowerFns: [_lowerFlatOwn({
     componentIdx: 0,
@@ -22014,13 +29218,31 @@ let trampoline8 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline8,
+  importFn: _trampoline10,
 });
-let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 9,
+let trampoline11 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 11,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline9.manuallyAsync,
+  isManualAsync: _trampoline11.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  resultLowerFns: [_lowerFlatU16],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline11,
+});
+let trampoline12 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 12,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline12.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 2),_liftFlatU16],
   resultLowerFns: [
   _lowerFlatResult({
@@ -22043,80 +29265,169 @@ let trampoline9 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline9,
+  importFn: _trampoline12,
 });
-const trampoline10 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelWrite.bind(null, {
+let trampoline13 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 13,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline13.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 2)],
+  resultLowerFns: [_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 0,
+    lowerFn: 
+    function lowerImportedOwnedHost_Fields(obj) {
+      if (!(obj instanceof Fields)) {
+        throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+        captureTable0.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable0, rep);
+      }
+      return handle;
+    }
+    ,
+  })],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline13,
+});
+let trampoline14 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 14,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline14.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatU64],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline14,
+});
+let trampoline15 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 15,
+  componentIdx: 0,
+  isAsync: true,
+  isManualAsync: _trampoline15.manuallyAsync,
+  paramLiftFns: [_liftFlatU64],
+  resultLowerFns: [],
+  hasResultPointer: false,
+  funcTypeIsAsync: true,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline15,
+}), true, false, false);
+let trampoline16 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 16,
+  componentIdx: 0,
+  isAsync: true,
+  isManualAsync: _trampoline16.manuallyAsync,
+  paramLiftFns: [_liftFlatU64],
+  resultLowerFns: [],
+  hasResultPointer: false,
+  funcTypeIsAsync: true,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline16,
+}), true, false, false);
+const trampoline17 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelWrite.bind(null, {
   streamTableIdx: 0,
   isAsync: false,
   componentIdx: 0,
 })));
-const trampoline11 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelRead.bind(null, {
+const trampoline18 = new WebAssembly.Suspending(_suspendingImport(0, streamCancelRead.bind(null, {
   streamTableIdx: 0,
   isAsync: false,
   componentIdx: 0,
 })));
-const trampoline12 = streamDropWritable.bind(null, {
+const trampoline19 = streamDropWritable.bind(null, {
   streamTableIdx: 0,
   componentIdx: 0,
 });
 
-const trampoline13 = streamDropReadable.bind(null, {
+const trampoline20 = streamDropReadable.bind(null, {
   streamTableIdx: 0,
   componentIdx: 0,
 });
 
-const trampoline14 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-  isAsync: false,
-})));
-const trampoline15 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-  isAsync: false,
-})));
-
-const trampoline16 = futureDropWritable.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-},
-);
-
-
-const trampoline17 = futureDropReadable.bind(null, {
-  futureTableIdx: 2,
-  componentIdx: 0,
-},
-);
-
-const trampoline18 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
+const trampoline21 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
   futureTableIdx: 1,
   componentIdx: 0,
   isAsync: false,
 })));
-const trampoline19 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
+const trampoline22 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
   futureTableIdx: 1,
   componentIdx: 0,
   isAsync: false,
 })));
 
-const trampoline20 = futureDropWritable.bind(null, {
+const trampoline23 = futureDropWritable.bind(null, {
   futureTableIdx: 1,
   componentIdx: 0,
 },
 );
 
 
-const trampoline21 = futureDropReadable.bind(null, {
+const trampoline24 = futureDropReadable.bind(null, {
   futureTableIdx: 1,
   componentIdx: 0,
 },
 );
 
-
-const trampoline22 = futureNew.bind(null, {
+const trampoline25 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelWrite.bind(null, {
+  futureTableIdx: 2,
   componentIdx: 0,
-  futureTableIdx: 1,
+  isAsync: false,
+})));
+const trampoline26 = new WebAssembly.Suspending(_suspendingImport(0, futureCancelRead.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+  isAsync: false,
+})));
+
+const trampoline27 = futureDropWritable.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+},
+);
+
+
+const trampoline28 = futureDropReadable.bind(null, {
+  futureTableIdx: 2,
+  componentIdx: 0,
+},
+);
+
+
+const trampoline29 = futureNew.bind(null, {
+  componentIdx: 0,
+  futureTableIdx: 2,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -22703,7 +30014,7 @@ const trampoline22 = futureNew.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
+    payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -22715,25 +30026,25 @@ const trampoline22 = futureNew.bind(null, {
   },
 });
 
-const trampoline23 = waitableSetNew.bind(null, 0);
+const trampoline30 = waitableSetNew.bind(null, 0);
 
-const trampoline24 = waitableJoin.bind(null, 0);
+const trampoline31 = waitableJoin.bind(null, 0);
 
-const trampoline25 = waitableSetDrop.bind(null, 0);
+const trampoline32 = waitableSetDrop.bind(null, 0);
 
-const trampoline26 = taskCancel.bind(null, 0);
+const trampoline33 = taskCancel.bind(null, 0);
 
+const trampoline34 = subtaskDrop.bind(null, 0);
 
-const trampoline27 = futureDropReadable.bind(null, {
+const trampoline35 = futureDropReadable.bind(null, {
   futureTableIdx: 0,
   componentIdx: 0,
 },
 );
 
-function trampoline28(handle) {
+function trampoline36(handle) {
   const handleEntry = rscTableRemove(handleTable4, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable4.get(handleEntry.rep);
     if (rsc) {
       captureTable4.delete(handleEntry.rep);
@@ -22744,10 +30055,9 @@ function trampoline28(handle) {
     }
   }
 }
-function trampoline29(handle) {
+function trampoline37(handle) {
   const handleEntry = rscTableRemove(handleTable5, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable5.get(handleEntry.rep);
     if (rsc) {
       captureTable5.delete(handleEntry.rep);
@@ -22758,10 +30068,9 @@ function trampoline29(handle) {
     }
   }
 }
-function trampoline30(handle) {
+function trampoline38(handle) {
   const handleEntry = rscTableRemove(handleTable6, handle);
   if (handleEntry.own) {
-    
     const rsc = captureTable6.get(handleEntry.rep);
     if (rsc) {
       captureTable6.delete(handleEntry.rep);
@@ -22773,25 +30082,22 @@ function trampoline30(handle) {
   }
 }
 
-const trampoline31 = futureDropReadable.bind(null, {
+const trampoline39 = futureDropReadable.bind(null, {
   futureTableIdx: 3,
   componentIdx: 0,
 },
 );
 
+const trampoline40 = streamDropReadable.bind(null, {
+  streamTableIdx: 1,
+  componentIdx: 0,
+});
 
-const trampoline32Cancel = subtaskCancel.bind(null, 0, false);
-const trampoline32 = _conditionalSuspending1I32ToI32(
-_guardTrap(0, trampoline32Cancel, true),
-_suspendingImport(0, (subtaskRep) => trampoline32Cancel(subtaskRep, true)),
-);
-
-const trampoline33 = subtaskDrop.bind(null, 0);
-let trampoline34 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 34,
+let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 41,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline34.manuallyAsync,
+  isManualAsync: _trampoline41.manuallyAsync,
   paramLiftFns: [
   _liftFlatResult({
     caseMetas: [['ok', null, 0, 0, 0, []],['err', null, 0, 0, 0, []],],
@@ -22812,13 +30118,13 @@ let trampoline34 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline34,
+  importFn: _trampoline41,
 });
-let trampoline35 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 35,
+let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 42,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline35.manuallyAsync,
+  isManualAsync: _trampoline42.manuallyAsync,
   paramLiftFns: [_liftFlatU8],
   resultLowerFns: [],
   hasResultPointer: false,
@@ -22830,13 +30136,13 @@ let trampoline35 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline35,
+  importFn: _trampoline42,
 });
-let trampoline36 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 36,
+let trampoline43 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 43,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline36.manuallyAsync,
+  isManualAsync: _trampoline43.manuallyAsync,
   paramLiftFns: [_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 0,
@@ -22901,13 +30207,13 @@ let trampoline36 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline36,
+  importFn: _trampoline43,
 });
-let trampoline37 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 37,
+let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 44,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline37.manuallyAsync,
+  isManualAsync: _trampoline44.manuallyAsync,
   paramLiftFns: [_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 0,
@@ -22972,13 +30278,13 @@ let trampoline37 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline37,
+  importFn: _trampoline44,
 });
-let trampoline38 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 38,
+let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 45,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline38.manuallyAsync,
+  isManualAsync: _trampoline45.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatU64],
   hasResultPointer: false,
@@ -22990,49 +30296,31 @@ let trampoline38 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline38,
+  importFn: _trampoline45,
 });
-let trampoline39 = _suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 39,
-  componentIdx: 0,
-  isAsync: true,
-  isManualAsync: _trampoline39.manuallyAsync,
-  paramLiftFns: [_liftFlatU64],
-  resultLowerFns: [],
-  hasResultPointer: false,
-  funcTypeIsAsync: true,
-  getCallbackFn: () => null,
-  getPostReturnFn: () => null,
-  isCancellable: false,
-  memoryIdx: null,
-  stringEncoding: 'utf8',
-  getMemoryFn: () => null,
-  getReallocFn: undefined,
-  importFn: _trampoline39,
-}), true, false, false);
-let trampoline40 = _suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 40,
-  componentIdx: 0,
-  isAsync: true,
-  isManualAsync: _trampoline40.manuallyAsync,
-  paramLiftFns: [_liftFlatU64],
-  resultLowerFns: [],
-  hasResultPointer: false,
-  funcTypeIsAsync: true,
-  getCallbackFn: () => null,
-  getPostReturnFn: () => null,
-  isCancellable: false,
-  memoryIdx: null,
-  stringEncoding: 'utf8',
-  getMemoryFn: () => null,
-  getReallocFn: undefined,
-  importFn: _trampoline40,
-}), true, false, false);
-let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 41,
+let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 46,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline41.manuallyAsync,
+  isManualAsync: _trampoline46.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatU64],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: null,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => null,
+  getReallocFn: undefined,
+  importFn: _trampoline46,
+});
+let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 47,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline47.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 }),_liftFlatU64],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 3,
@@ -23099,7 +30387,7 @@ let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -23119,13 +30407,13 @@ let trampoline41 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline41,
+  importFn: _trampoline47,
 });
-let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 42,
+let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 48,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline42.manuallyAsync,
+  isManualAsync: _trampoline48.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatStream({ streamTableIdx: 0, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatFuture({
     futureTableIdx: 3,
@@ -23192,7 +30480,7 @@ let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -23212,13 +30500,62 @@ let trampoline42 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => null,
   getReallocFn: undefined,
-  importFn: _trampoline42,
+  importFn: _trampoline48,
 });
-let trampoline43 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 43,
+let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 49,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline43.manuallyAsync,
+  isManualAsync: _trampoline49.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatVariant({
+      caseMetas: [["HTTP", null, 0, 0, 0, []],["HTTPS", null, 0, 0, 0, []],["other", _liftFlatStringAny, 8, 4, 2, ['i32','i32']],],
+      variantSize32: 12,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 3,
+      variantPayloadFlatTypes: ['i32','i32'],
+    } ), 12, 4, 3, ['i32','i32','i32'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 4,
+    variantPayloadFlatTypes: ['i32','i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline49,
+});
+let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 50,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline50.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -23242,13 +30579,55 @@ let trampoline43 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline43,
+  importFn: _trampoline50,
 });
-let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 44,
+let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 51,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline44.manuallyAsync,
+  isManualAsync: _trampoline51.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+    ],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline51,
+});
+let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 52,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline52.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -23289,20 +30668,20 @@ let trampoline44 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline44,
+  importFn: _trampoline52,
 });
-let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 45,
+let trampoline53 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 53,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline45.manuallyAsync,
+  isManualAsync: _trampoline53.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
     tableIdx: 1,
     classNameFn: () => Request,
     createResourceFn: 
     (handle) => {
-      const rep = handleTable1[(handle << 1) + 1] % T_OWN;
+      const rep = handleTable1[handle * 2 + 1] % T_OWN;
       let resourceObj = captureTable1.get(rep);
       if (!resourceObj) {
         resourceObj = Object.create(Request.prototype);
@@ -23316,7 +30695,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
     }
     ,
   })
-  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 })],
+  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
     componentIdx: 0,
@@ -23335,7 +30714,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
     },
   })
   , 4, 4],[_lowerFlatFuture({
-    futureTableIdx: 2,
+    futureTableIdx: 1,
     futureNestingLevel: 0,
     componentIdx: 0,
     elemMeta: {
@@ -23351,7 +30730,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
             classNameFn: () => Fields,
             createResourceFn: 
             (handle) => {
-              const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+              const rep = handleTable0[handle * 2 + 1] % T_OWN;
               let resourceObj = captureTable0.get(rep);
               if (!resourceObj) {
                 resourceObj = Object.create(Fields.prototype);
@@ -23986,7 +31365,7 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 8,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(3))',
+      payloadTypeName: 'Result(TypeResultIndex(2))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -24006,20 +31385,200 @@ let trampoline45 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline45,
+  importFn: _trampoline53,
 });
-let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 46,
+let trampoline54 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 54,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline46.manuallyAsync,
+  isManualAsync: _trampoline54.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline54,
+});
+let trampoline55 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 55,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline55.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline55,
+});
+let trampoline56 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 56,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline56.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 3),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+    ],
+    variantSize32: 16,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i64'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 20, 4, 4 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "not-supported", null, 0, 0, 0 ],[ "immutable", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 20, 4, 4 ],
+    ],
+    variantSize32: 20,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 5,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline56,
+});
+let trampoline57 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 57,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline57.manuallyAsync,
   paramLiftFns: [_liftFlatOwn({
     componentIdx: 0,
     tableIdx: 0,
     classNameFn: () => Fields,
     createResourceFn: 
     (handle) => {
-      const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+      const rep = handleTable0[handle * 2 + 1] % T_OWN;
       let resourceObj = captureTable0.get(rep);
       if (!resourceObj) {
         resourceObj = Object.create(Fields.prototype);
@@ -24046,7 +31605,7 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
     variantPayloadFlatTypes: ['i32'],
     payloadMaybeNull: false,
   })
-  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
+  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 })],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
     componentIdx: 0,
     tableIdx: 2,
@@ -24065,7 +31624,7 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
     }
     ,
   }), 4, 4],[_lowerFlatFuture({
-    futureTableIdx: 1,
+    futureTableIdx: 2,
     futureNestingLevel: 0,
     componentIdx: 0,
     elemMeta: {
@@ -24654,6 +32213,723 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 8,
       })
       ,
+      payloadTypeName: 'Result(TypeResultIndex(3))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 8,
+      align32: 8,
+      size32: 40,
+    },
+  })
+  , 4, 4],], size32: 8, align32: 4 })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline57,
+});
+let trampoline58 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 58,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline58.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 2,
+    classNameFn: () => Response,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable2[handle * 2 + 1] % T_OWN;
+      let resourceObj = captureTable2.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Response.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable2.delete(rep);
+      }
+      rscTableRemove(handleTable2, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ,_liftFlatFuture({ futureTableIdx: 2, componentIdx: 0 })],
+  resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
+    streamTableIdx: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: _liftFlatU8,
+      lowerFn: _lowerFlatU8,
+      payloadTypeName: 'U8',
+      isNone: false,
+      isNumeric: true,
+      isBorrowed: false,
+      isAsyncValue: false,
+      typedArray: Uint8Array,
+      flatCount: 1,
+      align32: 1,
+      size32: 1,
+    },
+  })
+  , 4, 4],[_lowerFlatFuture({
+    futureTableIdx: 1,
+    futureNestingLevel: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: 
+      _liftFlatResult({
+        caseMetas: [['ok', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatOwn({
+            componentIdx: 0,
+            tableIdx: 0,
+            classNameFn: () => Fields,
+            createResourceFn: 
+            (handle) => {
+              const rep = handleTable0[handle * 2 + 1] % T_OWN;
+              let resourceObj = captureTable0.get(rep);
+              if (!resourceObj) {
+                resourceObj = Object.create(Fields.prototype);
+                Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+                Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+              } else {
+                captureTable0.delete(rep);
+              }
+              rscTableRemove(handleTable0, handle);
+              return resourceObj;
+            }
+            ,
+          })
+          , 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],['err', _liftFlatVariant({
+          caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['infoCode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 2, 1],['alertMessage', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+          variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+        } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+        variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+      })
+      ,
+      lowerFn: 
+      _lowerFlatResult({
+        caseMetas: [
+        [ 'ok', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatOwn({
+            componentIdx: 0,
+            tableIdx: 0,
+            lowerFn: 
+            function lowerImportedOwnedHost_Fields(obj) {
+              if (!(obj instanceof Fields)) {
+                throw new TypeError('Resource error: Not a valid \"Fields\" resource.');
+              }
+              let handle = obj[symbolRscHandle];
+              if (!handle) {
+                const rep = (obj[symbolRscRep] ?? ++captureCnt0) >>> 0;
+                captureTable0.set(rep, obj);
+                handle = rscTableCreateOwn(handleTable0, rep);
+              }
+              return handle;
+            }
+            ,
+          }), 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 40, 8, 8 ],
+        [ 'err', _lowerFlatVariant({
+          caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['infoCode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU16, 2, 2, 1],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU8, 1, 1, 1],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 2, 1 ],['alertMessage', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-header-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+        } ), 40, 8, 8 ],
+        ],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+      })
+      ,
       payloadTypeName: 'Result(TypeResultIndex(2))',
       isNone: false,
       isNumeric: false,
@@ -24674,13 +32950,13 @@ let trampoline46 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline46,
+  importFn: _trampoline58,
 });
-let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 47,
+let trampoline59 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 59,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline47.manuallyAsync,
+  isManualAsync: _trampoline59.manuallyAsync,
   paramLiftFns: [_liftFlatList({
     elemLiftFn: _liftFlatTuple({ elemLiftFns: [[_liftFlatStringAny, 8, 4],[_liftFlatList({
       elemLiftFn: _liftFlatU8,
@@ -24748,13 +33024,13 @@ let trampoline47 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline47,
+  importFn: _trampoline59,
 });
-let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 48,
+let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 60,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline48.manuallyAsync,
+  isManualAsync: _trampoline60.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 0),_liftFlatStringAny],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatList({
@@ -24776,13 +33052,13 @@ let trampoline48 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline48,
+  importFn: _trampoline60,
 });
-let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 49,
+let trampoline61 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 61,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline49.manuallyAsync,
+  isManualAsync: _trampoline61.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 0)],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStringAny, 8, 4],[_lowerFlatList({
@@ -24804,13 +33080,714 @@ let trampoline49 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline49,
+  importFn: _trampoline61,
 });
-let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 50,
+let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 62,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline50.manuallyAsync,
+  isManualAsync: _trampoline62.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 0,
+    classNameFn: () => Fields,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable0[handle * 2 + 1] % T_OWN;
+      let resourceObj = captureTable0.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Fields.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable0.delete(rep);
+      }
+      rscTableRemove(handleTable0, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ,
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStream({ streamTableIdx: 0, componentIdx: 0 }), 4, 4, 1, ['i32'] ],
+    ],
+    variantSize32: 8,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i32'],
+    payloadMaybeNull: false,
+  })
+  ,_liftFlatFuture({ futureTableIdx: 1, componentIdx: 0 }),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatOwn({
+      componentIdx: 0,
+      tableIdx: 3,
+      classNameFn: () => RequestOptions,
+      createResourceFn: 
+      (handle) => {
+        const rep = handleTable3[handle * 2 + 1] % T_OWN;
+        let resourceObj = captureTable3.get(rep);
+        if (!resourceObj) {
+          resourceObj = Object.create(RequestOptions.prototype);
+          Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+          Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+        } else {
+          captureTable3.delete(rep);
+        }
+        rscTableRemove(handleTable3, handle);
+        return resourceObj;
+      }
+      ,
+    })
+    , 4, 4, 1, ['i32'] ],
+    ],
+    variantSize32: 8,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 2,
+    variantPayloadFlatTypes: ['i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
+    componentIdx: 0,
+    tableIdx: 1,
+    lowerFn: 
+    function lowerImportedOwnedHost_Request(obj) {
+      if (!(obj instanceof Request)) {
+        throw new TypeError('Resource error: Not a valid \"Request\" resource.');
+      }
+      let handle = obj[symbolRscHandle];
+      if (!handle) {
+        const rep = (obj[symbolRscRep] ?? ++captureCnt1) >>> 0;
+        captureTable1.set(rep, obj);
+        handle = rscTableCreateOwn(handleTable1, rep);
+      }
+      return handle;
+    }
+    ,
+  }), 4, 4],[_lowerFlatFuture({
+    futureTableIdx: 2,
+    futureNestingLevel: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: 
+      _liftFlatResult({
+        caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+          caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['infoCode', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 2, 1],['alertMessage', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              variantPayloadFlatTypes: ['i32','i32'],
+              payloadMaybeNull: false,
+            })
+            , 12, 4],['fieldSize', 
+            _liftFlatOption({
+              caseMetas: [
+              ['none', null, 0, 0, 0, [] ],
+              ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              variantPayloadFlatTypes: ['i32'],
+              payloadMaybeNull: false,
+            })
+            , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i64'],
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+          variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+        } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+        variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+      })
+      ,
+      lowerFn: 
+      _lowerFlatResult({
+        caseMetas: [
+        [ 'ok', null, 40, 8, 8 ],
+        [ 'err', _lowerFlatVariant({
+          caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['infoCode', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU16, 2, 2, 1],
+            ],
+            variantSize32: 4,
+            variantAlign32: 2,
+            variantPayloadOffset32: 2,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU8, 1, 1, 1],
+            ],
+            variantSize32: 2,
+            variantAlign32: 1,
+            variantPayloadOffset32: 1,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 2, 1 ],['alertMessage', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-header-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatStringAny, 8, 4, 2],
+              ],
+              variantSize32: 12,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 3,
+              payloadMaybeNull: false,
+            })
+            , 12, 4 ],['fieldSize', 
+            _lowerFlatOption({
+              caseMetas: [
+              [ 'none', null, 0, 0, 0 ],
+              [ 'some', _lowerFlatU32, 4, 4, 1],
+              ],
+              variantSize32: 8,
+              variantAlign32: 4,
+              variantPayloadOffset32: 4,
+              variantFlatCount: 2,
+              payloadMaybeNull: false,
+            })
+            , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+            ],
+            variantSize32: 24,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 6,
+            payloadMaybeNull: false,
+          })
+          , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU64, 8, 8, 1],
+            ],
+            variantSize32: 16,
+            variantAlign32: 8,
+            variantPayloadOffset32: 8,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],],
+          variantSize32: 32,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 7,
+        } ), 40, 8, 8 ],
+        ],
+        variantSize32: 40,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 8,
+      })
+      ,
+      payloadTypeName: 'Result(TypeResultIndex(3))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 8,
+      align32: 8,
+      size32: 40,
+    },
+  })
+  , 4, 4],], size32: 8, align32: 4 })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline62,
+});
+let trampoline63 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 63,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline63.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [_lowerFlatVariant({
     caseMetas: [[ "get", null, 0, 0, 0 ],[ "head", null, 0, 0, 0 ],[ "post", null, 0, 0, 0 ],[ "put", null, 0, 0, 0 ],[ "delete", null, 0, 0, 0 ],[ "connect", null, 0, 0, 0 ],[ "options", null, 0, 0, 0 ],[ "trace", null, 0, 0, 0 ],[ "patch", null, 0, 0, 0 ],[ "other", _lowerFlatStringAny, 8, 4, 2 ],],
@@ -24828,13 +33805,49 @@ let trampoline50 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline50,
+  importFn: _trampoline63,
 });
-let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 51,
+let trampoline64 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 64,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline51.manuallyAsync,
+  isManualAsync: _trampoline64.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),_liftFlatVariant({
+    caseMetas: [["get", null, 0, 0, 0, []],["head", null, 0, 0, 0, []],["post", null, 0, 0, 0, []],["put", null, 0, 0, 0, []],["delete", null, 0, 0, 0, []],["connect", null, 0, 0, 0, []],["options", null, 0, 0, 0, []],["trace", null, 0, 0, 0, []],["patch", null, 0, 0, 0, []],["other", _liftFlatStringAny, 8, 4, 2, ['i32','i32']],],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+  } )],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline64,
+});
+let trampoline65 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 65,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline65.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -24858,13 +33871,55 @@ let trampoline51 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline51,
+  importFn: _trampoline65,
 });
-let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 52,
+let trampoline66 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 66,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline52.manuallyAsync,
+  isManualAsync: _trampoline66.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 1),
+  _liftFlatOption({
+    caseMetas: [
+    ['none', null, 0, 0, 0, [] ],
+    ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+    ],
+    variantSize32: 12,
+    variantAlign32: 4,
+    variantPayloadOffset32: 4,
+    variantFlatCount: 3,
+    variantPayloadFlatTypes: ['i32','i32'],
+    payloadMaybeNull: false,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', null, 1, 1, 1 ],
+    [ 'err', null, 1, 1, 1 ],
+    ],
+    variantSize32: 1,
+    variantAlign32: 1,
+    variantPayloadOffset32: 1,
+    variantFlatCount: 1,
+  })
+  ],
+  hasResultPointer: false,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline66,
+});
+let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 67,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline67.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 1)],
   resultLowerFns: [
   _lowerFlatOption({
@@ -24894,16 +33949,16 @@ let trampoline52 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline52,
+  importFn: _trampoline67,
 });
-const trampoline53 = futureWrite.bind(null, {
+const trampoline68 = futureWrite.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: undefined,
   getReallocFn: undefined,
   stringEncoding: 'utf8',
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -24917,7 +33972,7 @@ const trampoline53 = futureWrite.bind(null, {
           classNameFn: () => Fields,
           createResourceFn: 
           (handle) => {
-            const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+            const rep = handleTable0[handle * 2 + 1] % T_OWN;
             let resourceObj = captureTable0.get(rep);
             if (!resourceObj) {
               resourceObj = Object.create(Fields.prototype);
@@ -25552,7 +34607,7 @@ const trampoline53 = futureWrite.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(3))',
+    payloadTypeName: 'Result(TypeResultIndex(2))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -25564,14 +34619,14 @@ const trampoline53 = futureWrite.bind(null, {
   },
   isAsync: true,
 });
-const trampoline54 = futureRead.bind(null, {
+const trampoline69 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: 0,
   getReallocFn: () => realloc0,
   stringEncoding: 'utf8',
-  futureTableIdx: 2,
+  futureTableIdx: 1,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -25585,7 +34640,7 @@ const trampoline54 = futureRead.bind(null, {
           classNameFn: () => Fields,
           createResourceFn: 
           (handle) => {
-            const rep = handleTable0[(handle << 1) + 1] % T_OWN;
+            const rep = handleTable0[handle * 2 + 1] % T_OWN;
             let resourceObj = captureTable0.get(rep);
             if (!resourceObj) {
               resourceObj = Object.create(Fields.prototype);
@@ -26220,6 +35275,612 @@ const trampoline54 = futureRead.bind(null, {
       variantFlatCount: 8,
     })
     ,
+    payloadTypeName: 'Result(TypeResultIndex(2))',
+    isNone: false,
+    isNumeric: false,
+    isBorrowed: false,
+    isAsyncValue: false,
+    typedArray: undefined,
+    flatCount: 8,
+    align32: 8,
+    size32: 40,
+  },
+  isAsync: true,
+});
+const trampoline70 = futureWrite.bind(null, {
+  componentIdx: 0,
+  memoryIdx: 0,
+  getMemoryFn: () => memory0,
+  reallocIdx: undefined,
+  getReallocFn: undefined,
+  stringEncoding: 'utf8',
+  futureTableIdx: 2,
+  elemMeta: {
+    liftFn: 
+    _liftFlatResult({
+      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['infoCode', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 2, 1],['alertMessage', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4],['fieldSize', 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            variantPayloadFlatTypes: ['i32'],
+            payloadMaybeNull: false,
+          })
+          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i64'],
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4],['fieldSize', 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          variantPayloadFlatTypes: ['i32'],
+          payloadMaybeNull: false,
+        })
+        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
+      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
+    })
+    ,
+    lowerFn: 
+    _lowerFlatResult({
+      caseMetas: [
+      [ 'ok', null, 40, 8, 8 ],
+      [ 'err', _lowerFlatVariant({
+        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['infoCode', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU16, 2, 2, 1],
+          ],
+          variantSize32: 4,
+          variantAlign32: 2,
+          variantPayloadOffset32: 2,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU8, 1, 1, 1],
+          ],
+          variantSize32: 2,
+          variantAlign32: 1,
+          variantPayloadOffset32: 1,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 2, 1 ],['alertMessage', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-header-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4 ],['fieldSize', 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatU32, 4, 4, 1],
+            ],
+            variantSize32: 8,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 2,
+            payloadMaybeNull: false,
+          })
+          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+          ],
+          variantSize32: 24,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 6,
+          payloadMaybeNull: false,
+        })
+        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU64, 8, 8, 1],
+          ],
+          variantSize32: 16,
+          variantAlign32: 8,
+          variantPayloadOffset32: 8,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 32,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 7,
+      } ), 40, 8, 8 ],
+      ],
+      variantSize32: 40,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 8,
+    })
+    ,
     payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
@@ -26232,620 +35893,14 @@ const trampoline54 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-const trampoline55 = futureWrite.bind(null, {
-  componentIdx: 0,
-  memoryIdx: 0,
-  getMemoryFn: () => memory0,
-  reallocIdx: undefined,
-  getReallocFn: undefined,
-  stringEncoding: 'utf8',
-  futureTableIdx: 1,
-  elemMeta: {
-    liftFn: 
-    _liftFlatResult({
-      caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
-        caseMetas: [["DNS-timeout", null, 0, 0, 0, []],["DNS-error", _liftFlatRecord({ fieldMetas: [['rcode', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['infoCode', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU16, 2, 2, 1, ['i32'] ],
-          ],
-          variantSize32: 4,
-          variantAlign32: 2,
-          variantPayloadOffset32: 2,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 4, 2],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["destination-not-found", null, 0, 0, 0, []],["destination-unavailable", null, 0, 0, 0, []],["destination-IP-prohibited", null, 0, 0, 0, []],["destination-IP-unroutable", null, 0, 0, 0, []],["connection-refused", null, 0, 0, 0, []],["connection-terminated", null, 0, 0, 0, []],["connection-timeout", null, 0, 0, 0, []],["connection-read-timeout", null, 0, 0, 0, []],["connection-write-timeout", null, 0, 0, 0, []],["connection-limit-reached", null, 0, 0, 0, []],["TLS-protocol-error", null, 0, 0, 0, []],["TLS-certificate-error", null, 0, 0, 0, []],["TLS-alert-received", _liftFlatRecord({ fieldMetas: [['alertId', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU8, 1, 1, 1, ['i32'] ],
-          ],
-          variantSize32: 2,
-          variantAlign32: 1,
-          variantPayloadOffset32: 1,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 2, 1],['alertMessage', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],], size32: 16, align32: 4 }), 16, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-request-denied", null, 0, 0, 0, []],["HTTP-request-length-required", null, 0, 0, 0, []],["HTTP-request-body-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i64'],
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2, ['i32','i64']],["HTTP-request-method-invalid", null, 0, 0, 0, []],["HTTP-request-URI-invalid", null, 0, 0, 0, []],["HTTP-request-URI-too-long", null, 0, 0, 0, []],["HTTP-request-header-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-request-header-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatRecord({ fieldMetas: [['fieldName', 
-          _liftFlatOption({
-            caseMetas: [
-            ['none', null, 0, 0, 0, [] ],
-            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-            ],
-            variantSize32: 12,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 3,
-            variantPayloadFlatTypes: ['i32','i32'],
-            payloadMaybeNull: false,
-          })
-          , 12, 4],['fieldSize', 
-          _liftFlatOption({
-            caseMetas: [
-            ['none', null, 0, 0, 0, [] ],
-            ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-            ],
-            variantSize32: 8,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 2,
-            variantPayloadFlatTypes: ['i32'],
-            payloadMaybeNull: false,
-          })
-          , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32'] ],
-          ],
-          variantSize32: 24,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 6,
-          variantPayloadFlatTypes: ['i32','i32','i32','i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 24, 4, 6, ['i32','i32','i32','i32','i32','i32']],["HTTP-request-trailer-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-request-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-incomplete", null, 0, 0, 0, []],["HTTP-response-header-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-response-header-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-body-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU64, 8, 8, 1, ['i64'] ],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i64'],
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2, ['i32','i64']],["HTTP-response-trailer-section-size", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2, ['i32','i32']],["HTTP-response-trailer-size", _liftFlatRecord({ fieldMetas: [['fieldName', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4],['fieldSize', 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatU32, 4, 4, 1, ['i32'] ],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          variantPayloadFlatTypes: ['i32'],
-          payloadMaybeNull: false,
-        })
-        , 8, 4],], size32: 20, align32: 4 }), 20, 4, 5, ['i32','i32','i32','i32','i32']],["HTTP-response-transfer-coding", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-content-coding", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],["HTTP-response-timeout", null, 0, 0, 0, []],["HTTP-upgrade-failed", null, 0, 0, 0, []],["HTTP-protocol-error", null, 0, 0, 0, []],["loop-detected", null, 0, 0, 0, []],["configuration-error", null, 0, 0, 0, []],["internal-error", 
-        _liftFlatOption({
-          caseMetas: [
-          ['none', null, 0, 0, 0, [] ],
-          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          variantPayloadFlatTypes: ['i32','i32'],
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3, ['i32','i32','i32']],],
-        variantSize32: 32,
-        variantAlign32: 8,
-        variantPayloadOffset32: 8,
-        variantFlatCount: 7,
-        variantPayloadFlatTypes: ['i32','i64','i32','i32','i32','i32'],
-      } ), 32, 8, 7, ['i32','i32','i64','i32','i32','i32','i32']],],
-      variantSize32: 40,
-      variantAlign32: 8,
-      variantPayloadOffset32: 8,
-      variantFlatCount: 8,
-      variantPayloadFlatTypes: ['i32','i32','i64','i32','i32','i32','i32'],
-    })
-    ,
-    lowerFn: 
-    _lowerFlatResult({
-      caseMetas: [
-      [ 'ok', null, 40, 8, 8 ],
-      [ 'err', _lowerFlatVariant({
-        caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['infoCode', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU16, 2, 2, 1],
-          ],
-          variantSize32: 4,
-          variantAlign32: 2,
-          variantPayloadOffset32: 2,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU8, 1, 1, 1],
-          ],
-          variantSize32: 2,
-          variantAlign32: 1,
-          variantPayloadOffset32: 1,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 2, 1 ],['alertMessage', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU64, 8, 8, 1],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-request-header-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
-          _lowerFlatOption({
-            caseMetas: [
-            [ 'none', null, 0, 0, 0 ],
-            [ 'some', _lowerFlatStringAny, 8, 4, 2],
-            ],
-            variantSize32: 12,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 3,
-            payloadMaybeNull: false,
-          })
-          , 12, 4 ],['fieldSize', 
-          _lowerFlatOption({
-            caseMetas: [
-            [ 'none', null, 0, 0, 0 ],
-            [ 'some', _lowerFlatU32, 4, 4, 1],
-            ],
-            variantSize32: 8,
-            variantAlign32: 4,
-            variantPayloadOffset32: 4,
-            variantFlatCount: 2,
-            payloadMaybeNull: false,
-          })
-          , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
-          ],
-          variantSize32: 24,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 6,
-          payloadMaybeNull: false,
-        })
-        , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU64, 8, 8, 1],
-          ],
-          variantSize32: 16,
-          variantAlign32: 8,
-          variantPayloadOffset32: 8,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4 ],['fieldSize', 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatU32, 4, 4, 1],
-          ],
-          variantSize32: 8,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 2,
-          payloadMaybeNull: false,
-        })
-        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],[ "HTTP-response-content-coding", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
-        _lowerFlatOption({
-          caseMetas: [
-          [ 'none', null, 0, 0, 0 ],
-          [ 'some', _lowerFlatStringAny, 8, 4, 2],
-          ],
-          variantSize32: 12,
-          variantAlign32: 4,
-          variantPayloadOffset32: 4,
-          variantFlatCount: 3,
-          payloadMaybeNull: false,
-        })
-        , 12, 4, 3 ],],
-        variantSize32: 32,
-        variantAlign32: 8,
-        variantPayloadOffset32: 8,
-        variantFlatCount: 7,
-      } ), 40, 8, 8 ],
-      ],
-      variantSize32: 40,
-      variantAlign32: 8,
-      variantPayloadOffset32: 8,
-      variantFlatCount: 8,
-    })
-    ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
-    isNone: false,
-    isNumeric: false,
-    isBorrowed: false,
-    isAsyncValue: false,
-    typedArray: undefined,
-    flatCount: 8,
-    align32: 8,
-    size32: 40,
-  },
-  isAsync: true,
-});
-const trampoline56 = futureRead.bind(null, {
+const trampoline71 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
   reallocIdx: 0,
   getReallocFn: () => realloc0,
   stringEncoding: 'utf8',
-  futureTableIdx: 1,
+  futureTableIdx: 2,
   elemMeta: {
     liftFn: 
     _liftFlatResult({
@@ -27432,7 +36487,7 @@ const trampoline56 = futureRead.bind(null, {
       variantFlatCount: 8,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(2))',
+    payloadTypeName: 'Result(TypeResultIndex(3))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -27444,7 +36499,7 @@ const trampoline56 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-const trampoline57 = streamWrite.bind(null, {
+const trampoline72 = streamWrite.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -27467,7 +36522,7 @@ const trampoline57 = streamWrite.bind(null, {
     size32: 1,
   },
 });
-const trampoline58 = streamRead.bind(null, {
+const trampoline73 = streamRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -27490,7 +36545,7 @@ const trampoline58 = streamRead.bind(null, {
     size32: 1,
   },
 });
-const trampoline59 = taskReturn.bind(null, {
+const trampoline74 = taskReturn.bind(null, {
   componentIdx: 0,
   useDirectParams: true,
   getMemoryFn: () => memory0,
@@ -27504,7 +36559,7 @@ const trampoline59 = taskReturn.bind(null, {
       classNameFn: () => Response,
       createResourceFn: 
       (handle) => {
-        const rep = handleTable2[(handle << 1) + 1] % T_OWN;
+        const rep = handleTable2[handle * 2 + 1] % T_OWN;
         let resourceObj = captureTable2.get(rep);
         if (!resourceObj) {
           resourceObj = Object.create(Response.prototype);
@@ -28119,13 +37174,13 @@ const trampoline59 = taskReturn.bind(null, {
   })
   ],
   stringEncoding: 'utf8',
-  resultTypeIdx: 51,
+  resultTypeIdx: 37,
 });
-let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 60,
+let trampoline75 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 75,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline60.manuallyAsync,
+  isManualAsync: _trampoline75.manuallyAsync,
   paramLiftFns: [_liftFlatU64],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatU8,
@@ -28142,9 +37197,19 @@ let trampoline60 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline60,
+  importFn: _trampoline75,
 });
-const trampoline61 = futureRead.bind(null, {
+
+const trampoline76 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+
+
+const trampoline77Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
+const trampoline77 = _conditionalSuspending2I32ToI32(
+_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline77Wait(waitableSetRep, resultPtr, true), true),
+_suspendingImport(0, trampoline77Wait),
+);
+
+const trampoline78 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -28203,11 +37268,11 @@ const trampoline61 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 62,
+let trampoline79 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 79,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline62.manuallyAsync,
+  isManualAsync: _trampoline79.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
@@ -28289,23 +37354,395 @@ let trampoline62 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline62,
+  importFn: _trampoline79,
 });
-
-const trampoline63 = waitableSetPoll.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-
-
-const trampoline64Wait = waitableSetWait.bind(null, { componentIdx: 0, isAsync: false, isCancellable: false, memoryIdx: 0, getMemoryFn: () => memory0 });
-const trampoline64 = _conditionalSuspending2I32ToI32(
-_suspendingImport(0, (waitableSetRep, resultPtr) => trampoline64Wait(waitableSetRep, resultPtr, true), true),
-_suspendingImport(0, trampoline64Wait),
-);
-
-let trampoline65 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 65,
+let trampoline80 = _suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 80,
+  componentIdx: 0,
+  isAsync: true,
+  isManualAsync: _trampoline80.manuallyAsync,
+  paramLiftFns: [_liftFlatOwn({
+    componentIdx: 0,
+    tableIdx: 1,
+    classNameFn: () => Request,
+    createResourceFn: 
+    (handle) => {
+      const rep = handleTable1[handle * 2 + 1] % T_OWN;
+      let resourceObj = captureTable1.get(rep);
+      if (!resourceObj) {
+        resourceObj = Object.create(Request.prototype);
+        Object.defineProperty(resourceObj, symbolRscHandle, { writable: true, value: handle });
+        Object.defineProperty(resourceObj, symbolRscRep, { writable: true, value: rep });
+      } else {
+        captureTable1.delete(rep);
+      }
+      rscTableRemove(handleTable1, handle);
+      return resourceObj;
+    }
+    ,
+  })
+  ],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', _lowerFlatOwn({
+      componentIdx: 0,
+      tableIdx: 2,
+      lowerFn: 
+      function lowerImportedOwnedHost_Response(obj) {
+        if (!(obj instanceof Response)) {
+          throw new TypeError('Resource error: Not a valid \"Response\" resource.');
+        }
+        let handle = obj[symbolRscHandle];
+        if (!handle) {
+          const rep = (obj[symbolRscRep] ?? ++captureCnt2) >>> 0;
+          captureTable2.set(rep, obj);
+          handle = rscTableCreateOwn(handleTable2, rep);
+        }
+        return handle;
+      }
+      ,
+    }), 40, 8, 8 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "DNS-timeout", null, 0, 0, 0 ],[ "DNS-error", _lowerFlatRecord({ fieldMetas: [['rcode', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['infoCode', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU16, 2, 2, 1],
+        ],
+        variantSize32: 4,
+        variantAlign32: 2,
+        variantPayloadOffset32: 2,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 4, 2 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "destination-not-found", null, 0, 0, 0 ],[ "destination-unavailable", null, 0, 0, 0 ],[ "destination-IP-prohibited", null, 0, 0, 0 ],[ "destination-IP-unroutable", null, 0, 0, 0 ],[ "connection-refused", null, 0, 0, 0 ],[ "connection-terminated", null, 0, 0, 0 ],[ "connection-timeout", null, 0, 0, 0 ],[ "connection-read-timeout", null, 0, 0, 0 ],[ "connection-write-timeout", null, 0, 0, 0 ],[ "connection-limit-reached", null, 0, 0, 0 ],[ "TLS-protocol-error", null, 0, 0, 0 ],[ "TLS-certificate-error", null, 0, 0, 0 ],[ "TLS-alert-received", _lowerFlatRecord({ fieldMetas: [['alertId', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU8, 1, 1, 1],
+        ],
+        variantSize32: 2,
+        variantAlign32: 1,
+        variantPayloadOffset32: 1,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 2, 1 ],['alertMessage', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],], size32: 16, align32: 4 }), 16, 4, 5 ],[ "HTTP-request-denied", null, 0, 0, 0 ],[ "HTTP-request-length-required", null, 0, 0, 0 ],[ "HTTP-request-body-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU64, 8, 8, 1],
+        ],
+        variantSize32: 16,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 16, 8, 2 ],[ "HTTP-request-method-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-invalid", null, 0, 0, 0 ],[ "HTTP-request-URI-too-long", null, 0, 0, 0 ],[ "HTTP-request-header-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-request-header-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatRecord({ fieldMetas: [['fieldName', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4 ],['fieldSize', 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatU32, 4, 4, 1],
+          ],
+          variantSize32: 8,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 2,
+          payloadMaybeNull: false,
+        })
+        , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5],
+        ],
+        variantSize32: 24,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 6,
+        payloadMaybeNull: false,
+      })
+      , 24, 4, 6 ],[ "HTTP-request-trailer-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-request-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-incomplete", null, 0, 0, 0 ],[ "HTTP-response-header-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-response-header-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-body-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU64, 8, 8, 1],
+        ],
+        variantSize32: 16,
+        variantAlign32: 8,
+        variantPayloadOffset32: 8,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 16, 8, 2 ],[ "HTTP-response-trailer-section-size", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4, 2 ],[ "HTTP-response-trailer-size", _lowerFlatRecord({ fieldMetas: [['fieldName', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4 ],['fieldSize', 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatU32, 4, 4, 1],
+        ],
+        variantSize32: 8,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 2,
+        payloadMaybeNull: false,
+      })
+      , 8, 4 ],], size32: 20, align32: 4 }), 20, 4, 5 ],[ "HTTP-response-transfer-coding", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],[ "HTTP-response-content-coding", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],[ "HTTP-response-timeout", null, 0, 0, 0 ],[ "HTTP-upgrade-failed", null, 0, 0, 0 ],[ "HTTP-protocol-error", null, 0, 0, 0 ],[ "loop-detected", null, 0, 0, 0 ],[ "configuration-error", null, 0, 0, 0 ],[ "internal-error", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 32,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 7,
+    } ), 40, 8, 8 ],
+    ],
+    variantSize32: 40,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 8,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: true,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline80,
+}), true, false, false);
+let trampoline81 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 81,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline65.manuallyAsync,
+  isManualAsync: _trampoline81.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatList({
+    elemLowerFn: _lowerFlatStringAny,
+    elemSize32: 8,
+    elemAlign32: 4,
+    typedArray: undefined,
+  })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline81,
+});
+let trampoline82 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 82,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline82.manuallyAsync,
+  paramLiftFns: [],
+  resultLowerFns: [_lowerFlatList({
+    elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStringAny, 8, 4],[_lowerFlatStringAny, 8, 4],], size32: 16, align32: 4 }),
+    elemSize32: 16,
+    elemAlign32: 4,
+    typedArray: undefined,
+  })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline82,
+});
+let trampoline83 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 83,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline83.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatU64, 8, 8],[_lowerFlatU64, 8, 8],], size32: 16, align32: 8 })],
   hasResultPointer: true,
@@ -28317,9 +37754,9 @@ let trampoline65 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline65,
+  importFn: _trampoline83,
 });
-const trampoline66 = futureRead.bind(null, {
+const trampoline84 = futureRead.bind(null, {
   componentIdx: 0,
   memoryIdx: 0,
   getMemoryFn: () => memory0,
@@ -28388,7 +37825,7 @@ const trampoline66 = futureRead.bind(null, {
       variantFlatCount: 5,
     })
     ,
-    payloadTypeName: 'Result(TypeResultIndex(5))',
+    payloadTypeName: 'Result(TypeResultIndex(7))',
     isNone: false,
     isNumeric: false,
     isBorrowed: false,
@@ -28400,11 +37837,72 @@ const trampoline66 = futureRead.bind(null, {
   },
   isAsync: true,
 });
-let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 67,
+const trampoline85 = streamRead.bind(null, {
+  componentIdx: 0,
+  memoryIdx: 0,
+  getMemoryFn: () => memory0,
+  reallocIdx: 0,
+  getReallocFn: () => realloc0,
+  stringEncoding: 'utf8',
+  isAsync: true,
+  streamTableIdx: 1,
+  elemMeta: {
+    liftFn: _liftFlatRecord({ fieldMetas: [['type', _liftFlatVariant({
+      caseMetas: [["block-device", null, 0, 0, 0, []],["character-device", null, 0, 0, 0, []],["directory", null, 0, 0, 0, []],["fifo", null, 0, 0, 0, []],["symbolic-link", null, 0, 0, 0, []],["regular-file", null, 0, 0, 0, []],["socket", null, 0, 0, 0, []],["other", 
+      _liftFlatOption({
+        caseMetas: [
+        ['none', null, 0, 0, 0, [] ],
+        ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        variantPayloadFlatTypes: ['i32','i32'],
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3, ['i32','i32','i32']],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+      variantPayloadFlatTypes: ['i32','i32','i32'],
+    } ), 16, 4],['name', _liftFlatStringAny, 8, 4],], size32: 24, align32: 4 }),
+    lowerFn: _lowerFlatRecord({ fieldMetas: [['type', _lowerFlatVariant({
+      caseMetas: [[ "block-device", null, 0, 0, 0 ],[ "character-device", null, 0, 0, 0 ],[ "directory", null, 0, 0, 0 ],[ "fifo", null, 0, 0, 0 ],[ "symbolic-link", null, 0, 0, 0 ],[ "regular-file", null, 0, 0, 0 ],[ "socket", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 16, 4 ],['name', _lowerFlatStringAny, 8, 4 ],], size32: 24, align32: 4 }),
+    payloadTypeName: 'Record(TypeRecordIndex(4))',
+    isNone: false,
+    isNumeric: false,
+    isBorrowed: false,
+    isAsyncValue: false,
+    typedArray: undefined,
+    flatCount: 6,
+    align32: 4,
+    size32: 24,
+  },
+});
+let trampoline86 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 86,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline67.manuallyAsync,
+  isManualAsync: _trampoline86.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatU64],
   resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
     streamTableIdx: 0,
@@ -28488,7 +37986,7 @@ let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
         variantFlatCount: 5,
       })
       ,
-      payloadTypeName: 'Result(TypeResultIndex(5))',
+      payloadTypeName: 'Result(TypeResultIndex(7))',
       isNone: false,
       isNumeric: false,
       isBorrowed: false,
@@ -28508,13 +38006,13 @@ let trampoline67 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline67,
+  importFn: _trampoline86,
 });
-let trampoline68 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 68,
+let trampoline87 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 87,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline68.manuallyAsync,
+  isManualAsync: _trampoline87.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28555,13 +38053,161 @@ let trampoline68 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline68,
+  importFn: _trampoline87,
 }), false, false, false));
-let trampoline69 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 69,
+let trampoline88 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 88,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline69.manuallyAsync,
+  isManualAsync: _trampoline88.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
+  resultLowerFns: [_lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStream({
+    streamTableIdx: 1,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: _liftFlatRecord({ fieldMetas: [['type', _liftFlatVariant({
+        caseMetas: [["block-device", null, 0, 0, 0, []],["character-device", null, 0, 0, 0, []],["directory", null, 0, 0, 0, []],["fifo", null, 0, 0, 0, []],["symbolic-link", null, 0, 0, 0, []],["regular-file", null, 0, 0, 0, []],["socket", null, 0, 0, 0, []],["other", 
+        _liftFlatOption({
+          caseMetas: [
+          ['none', null, 0, 0, 0, [] ],
+          ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          variantPayloadFlatTypes: ['i32','i32'],
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3, ['i32','i32','i32']],],
+        variantSize32: 16,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 4,
+        variantPayloadFlatTypes: ['i32','i32','i32'],
+      } ), 16, 4],['name', _liftFlatStringAny, 8, 4],], size32: 24, align32: 4 }),
+      lowerFn: _lowerFlatRecord({ fieldMetas: [['type', _lowerFlatVariant({
+        caseMetas: [[ "block-device", null, 0, 0, 0 ],[ "character-device", null, 0, 0, 0 ],[ "directory", null, 0, 0, 0 ],[ "fifo", null, 0, 0, 0 ],[ "symbolic-link", null, 0, 0, 0 ],[ "regular-file", null, 0, 0, 0 ],[ "socket", null, 0, 0, 0 ],[ "other", 
+        _lowerFlatOption({
+          caseMetas: [
+          [ 'none', null, 0, 0, 0 ],
+          [ 'some', _lowerFlatStringAny, 8, 4, 2],
+          ],
+          variantSize32: 12,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 3,
+          payloadMaybeNull: false,
+        })
+        , 12, 4, 3 ],],
+        variantSize32: 16,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 4,
+      } ), 16, 4 ],['name', _lowerFlatStringAny, 8, 4 ],], size32: 24, align32: 4 }),
+      payloadTypeName: 'Record(TypeRecordIndex(4))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      typedArray: undefined,
+      flatCount: 6,
+      align32: 4,
+      size32: 24,
+    },
+  })
+  , 4, 4],[_lowerFlatFuture({
+    futureTableIdx: 3,
+    futureNestingLevel: 0,
+    componentIdx: 0,
+    elemMeta: {
+      liftFn: 
+      _liftFlatResult({
+        caseMetas: [['ok', null, 0, 0, 0, []],['err', _liftFlatVariant({
+          caseMetas: [["access", null, 0, 0, 0, []],["already", null, 0, 0, 0, []],["bad-descriptor", null, 0, 0, 0, []],["busy", null, 0, 0, 0, []],["deadlock", null, 0, 0, 0, []],["quota", null, 0, 0, 0, []],["exist", null, 0, 0, 0, []],["file-too-large", null, 0, 0, 0, []],["illegal-byte-sequence", null, 0, 0, 0, []],["in-progress", null, 0, 0, 0, []],["interrupted", null, 0, 0, 0, []],["invalid", null, 0, 0, 0, []],["io", null, 0, 0, 0, []],["is-directory", null, 0, 0, 0, []],["loop", null, 0, 0, 0, []],["too-many-links", null, 0, 0, 0, []],["message-size", null, 0, 0, 0, []],["name-too-long", null, 0, 0, 0, []],["no-device", null, 0, 0, 0, []],["no-entry", null, 0, 0, 0, []],["no-lock", null, 0, 0, 0, []],["insufficient-memory", null, 0, 0, 0, []],["insufficient-space", null, 0, 0, 0, []],["not-directory", null, 0, 0, 0, []],["not-empty", null, 0, 0, 0, []],["not-recoverable", null, 0, 0, 0, []],["unsupported", null, 0, 0, 0, []],["no-tty", null, 0, 0, 0, []],["no-such-device", null, 0, 0, 0, []],["overflow", null, 0, 0, 0, []],["not-permitted", null, 0, 0, 0, []],["pipe", null, 0, 0, 0, []],["read-only", null, 0, 0, 0, []],["invalid-seek", null, 0, 0, 0, []],["text-file-busy", null, 0, 0, 0, []],["cross-device", null, 0, 0, 0, []],["other", 
+          _liftFlatOption({
+            caseMetas: [
+            ['none', null, 0, 0, 0, [] ],
+            ['some', _liftFlatStringAny, 8, 4, 2, ['i32','i32'] ],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            variantPayloadFlatTypes: ['i32','i32'],
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3, ['i32','i32','i32']],],
+          variantSize32: 16,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 4,
+          variantPayloadFlatTypes: ['i32','i32','i32'],
+        } ), 16, 4, 4, ['i32','i32','i32','i32']],],
+        variantSize32: 20,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 5,
+        variantPayloadFlatTypes: ['i32','i32','i32','i32'],
+      })
+      ,
+      lowerFn: 
+      _lowerFlatResult({
+        caseMetas: [
+        [ 'ok', null, 20, 4, 4 ],
+        [ 'err', _lowerFlatVariant({
+          caseMetas: [[ "access", null, 0, 0, 0 ],[ "already", null, 0, 0, 0 ],[ "bad-descriptor", null, 0, 0, 0 ],[ "busy", null, 0, 0, 0 ],[ "deadlock", null, 0, 0, 0 ],[ "quota", null, 0, 0, 0 ],[ "exist", null, 0, 0, 0 ],[ "file-too-large", null, 0, 0, 0 ],[ "illegal-byte-sequence", null, 0, 0, 0 ],[ "in-progress", null, 0, 0, 0 ],[ "interrupted", null, 0, 0, 0 ],[ "invalid", null, 0, 0, 0 ],[ "io", null, 0, 0, 0 ],[ "is-directory", null, 0, 0, 0 ],[ "loop", null, 0, 0, 0 ],[ "too-many-links", null, 0, 0, 0 ],[ "message-size", null, 0, 0, 0 ],[ "name-too-long", null, 0, 0, 0 ],[ "no-device", null, 0, 0, 0 ],[ "no-entry", null, 0, 0, 0 ],[ "no-lock", null, 0, 0, 0 ],[ "insufficient-memory", null, 0, 0, 0 ],[ "insufficient-space", null, 0, 0, 0 ],[ "not-directory", null, 0, 0, 0 ],[ "not-empty", null, 0, 0, 0 ],[ "not-recoverable", null, 0, 0, 0 ],[ "unsupported", null, 0, 0, 0 ],[ "no-tty", null, 0, 0, 0 ],[ "no-such-device", null, 0, 0, 0 ],[ "overflow", null, 0, 0, 0 ],[ "not-permitted", null, 0, 0, 0 ],[ "pipe", null, 0, 0, 0 ],[ "read-only", null, 0, 0, 0 ],[ "invalid-seek", null, 0, 0, 0 ],[ "text-file-busy", null, 0, 0, 0 ],[ "cross-device", null, 0, 0, 0 ],[ "other", 
+          _lowerFlatOption({
+            caseMetas: [
+            [ 'none', null, 0, 0, 0 ],
+            [ 'some', _lowerFlatStringAny, 8, 4, 2],
+            ],
+            variantSize32: 12,
+            variantAlign32: 4,
+            variantPayloadOffset32: 4,
+            variantFlatCount: 3,
+            payloadMaybeNull: false,
+          })
+          , 12, 4, 3 ],],
+          variantSize32: 16,
+          variantAlign32: 4,
+          variantPayloadOffset32: 4,
+          variantFlatCount: 4,
+        } ), 20, 4, 4 ],
+        ],
+        variantSize32: 20,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 5,
+      })
+      ,
+      payloadTypeName: 'Result(TypeResultIndex(7))',
+      isNone: false,
+      isNumeric: false,
+      isBorrowed: false,
+      isAsyncValue: false,
+      flatCount: 5,
+      align32: 4,
+      size32: 20,
+    },
+  })
+  , 4, 4],], size32: 8, align32: 4 })],
+  hasResultPointer: true,
+  funcTypeIsAsync: false,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: undefined,
+  importFn: _trampoline88,
+});
+let trampoline89 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 89,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline89.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28656,13 +38302,114 @@ let trampoline69 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline69,
+  importFn: _trampoline89,
 }), false, false, false));
-let trampoline70 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 70,
+let trampoline90 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 90,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline70.manuallyAsync,
+  isManualAsync: _trampoline90.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatFlags({ names: ['symlinkFollow'], size32: 1, align32: 1, intSizeBytes: 1 }),_liftFlatStringAny],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', _lowerFlatRecord({ fieldMetas: [['type', _lowerFlatVariant({
+      caseMetas: [[ "block-device", null, 0, 0, 0 ],[ "character-device", null, 0, 0, 0 ],[ "directory", null, 0, 0, 0 ],[ "fifo", null, 0, 0, 0 ],[ "symbolic-link", null, 0, 0, 0 ],[ "regular-file", null, 0, 0, 0 ],[ "socket", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 16, 4 ],['linkCount', _lowerFlatU64, 8, 8 ],['size', _lowerFlatU64, 8, 8 ],['dataAccessTimestamp', 
+    _lowerFlatOption({
+      caseMetas: [
+      [ 'none', null, 0, 0, 0 ],
+      [ 'some', _lowerFlatRecord({ fieldMetas: [['seconds', _lowerFlatS64, 8, 8 ],['nanoseconds', _lowerFlatU32, 4, 4 ],], size32: 16, align32: 8 }), 16, 8, 2],
+      ],
+      variantSize32: 24,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 3,
+      payloadMaybeNull: false,
+    })
+    , 24, 8 ],['dataModificationTimestamp', 
+    _lowerFlatOption({
+      caseMetas: [
+      [ 'none', null, 0, 0, 0 ],
+      [ 'some', _lowerFlatRecord({ fieldMetas: [['seconds', _lowerFlatS64, 8, 8 ],['nanoseconds', _lowerFlatU32, 4, 4 ],], size32: 16, align32: 8 }), 16, 8, 2],
+      ],
+      variantSize32: 24,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 3,
+      payloadMaybeNull: false,
+    })
+    , 24, 8 ],['statusChangeTimestamp', 
+    _lowerFlatOption({
+      caseMetas: [
+      [ 'none', null, 0, 0, 0 ],
+      [ 'some', _lowerFlatRecord({ fieldMetas: [['seconds', _lowerFlatS64, 8, 8 ],['nanoseconds', _lowerFlatU32, 4, 4 ],], size32: 16, align32: 8 }), 16, 8, 2],
+      ],
+      variantSize32: 24,
+      variantAlign32: 8,
+      variantPayloadOffset32: 8,
+      variantFlatCount: 3,
+      payloadMaybeNull: false,
+    })
+    , 24, 8 ],], size32: 104, align32: 8 }), 112, 8, 8 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "access", null, 0, 0, 0 ],[ "already", null, 0, 0, 0 ],[ "bad-descriptor", null, 0, 0, 0 ],[ "busy", null, 0, 0, 0 ],[ "deadlock", null, 0, 0, 0 ],[ "quota", null, 0, 0, 0 ],[ "exist", null, 0, 0, 0 ],[ "file-too-large", null, 0, 0, 0 ],[ "illegal-byte-sequence", null, 0, 0, 0 ],[ "in-progress", null, 0, 0, 0 ],[ "interrupted", null, 0, 0, 0 ],[ "invalid", null, 0, 0, 0 ],[ "io", null, 0, 0, 0 ],[ "is-directory", null, 0, 0, 0 ],[ "loop", null, 0, 0, 0 ],[ "too-many-links", null, 0, 0, 0 ],[ "message-size", null, 0, 0, 0 ],[ "name-too-long", null, 0, 0, 0 ],[ "no-device", null, 0, 0, 0 ],[ "no-entry", null, 0, 0, 0 ],[ "no-lock", null, 0, 0, 0 ],[ "insufficient-memory", null, 0, 0, 0 ],[ "insufficient-space", null, 0, 0, 0 ],[ "not-directory", null, 0, 0, 0 ],[ "not-empty", null, 0, 0, 0 ],[ "not-recoverable", null, 0, 0, 0 ],[ "unsupported", null, 0, 0, 0 ],[ "no-tty", null, 0, 0, 0 ],[ "no-such-device", null, 0, 0, 0 ],[ "overflow", null, 0, 0, 0 ],[ "not-permitted", null, 0, 0, 0 ],[ "pipe", null, 0, 0, 0 ],[ "read-only", null, 0, 0, 0 ],[ "invalid-seek", null, 0, 0, 0 ],[ "text-file-busy", null, 0, 0, 0 ],[ "cross-device", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 112, 8, 8 ],
+    ],
+    variantSize32: 112,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 16,
+  })
+  ],
+  hasResultPointer: true,
+  funcTypeIsAsync: true,
+  getCallbackFn: () => null,
+  getPostReturnFn: () => null,
+  isCancellable: false,
+  memoryIdx: 0,
+  stringEncoding: 'utf8',
+  getMemoryFn: () => memory0,
+  getReallocFn: () => realloc0,
+  importFn: _trampoline90,
+}), false, false, false));
+let trampoline91 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 91,
+  componentIdx: 0,
+  isAsync: false,
+  isManualAsync: _trampoline91.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatFlags({ names: ['symlinkFollow'], size32: 1, align32: 1, intSizeBytes: 1 }),_liftFlatStringAny,_liftFlatFlags({ names: ['create','directory','exclusive','truncate'], size32: 1, align32: 1, intSizeBytes: 1 }),_liftFlatFlags({ names: ['read','write','fileIntegritySync','dataIntegritySync','requestedWriteSync','mutateDirectory'], size32: 1, align32: 1, intSizeBytes: 1 })],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28720,13 +38467,13 @@ let trampoline70 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline70,
+  importFn: _trampoline91,
 }), false, false, false));
-let trampoline71 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
-  trampolineIdx: 71,
+let trampoline92 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 92,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline71.manuallyAsync,
+  isManualAsync: _trampoline92.manuallyAsync,
   paramLiftFns: [_liftFlatBorrow.bind(null, 6)],
   resultLowerFns: [
   _lowerFlatResult({
@@ -28767,22 +38514,46 @@ let trampoline71 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline71,
+  importFn: _trampoline92,
 }), false, false, false));
-let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 72,
+let trampoline93 = new WebAssembly.Suspending(_suspendingImport(0, _lowerImport.bind(null, {
+  trampolineIdx: 93,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline72.manuallyAsync,
-  paramLiftFns: [],
-  resultLowerFns: [_lowerFlatList({
-    elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatStringAny, 8, 4],[_lowerFlatStringAny, 8, 4],], size32: 16, align32: 4 }),
-    elemSize32: 16,
-    elemAlign32: 4,
-    typedArray: undefined,
-  })],
+  isManualAsync: _trampoline93.manuallyAsync,
+  paramLiftFns: [_liftFlatBorrow.bind(null, 6),_liftFlatFlags({ names: ['symlinkFollow'], size32: 1, align32: 1, intSizeBytes: 1 }),_liftFlatStringAny],
+  resultLowerFns: [
+  _lowerFlatResult({
+    caseMetas: [
+    [ 'ok', _lowerFlatRecord({ fieldMetas: [['lower', _lowerFlatU64, 8, 8 ],['upper', _lowerFlatU64, 8, 8 ],], size32: 16, align32: 8 }), 24, 8, 8 ],
+    [ 'err', _lowerFlatVariant({
+      caseMetas: [[ "access", null, 0, 0, 0 ],[ "already", null, 0, 0, 0 ],[ "bad-descriptor", null, 0, 0, 0 ],[ "busy", null, 0, 0, 0 ],[ "deadlock", null, 0, 0, 0 ],[ "quota", null, 0, 0, 0 ],[ "exist", null, 0, 0, 0 ],[ "file-too-large", null, 0, 0, 0 ],[ "illegal-byte-sequence", null, 0, 0, 0 ],[ "in-progress", null, 0, 0, 0 ],[ "interrupted", null, 0, 0, 0 ],[ "invalid", null, 0, 0, 0 ],[ "io", null, 0, 0, 0 ],[ "is-directory", null, 0, 0, 0 ],[ "loop", null, 0, 0, 0 ],[ "too-many-links", null, 0, 0, 0 ],[ "message-size", null, 0, 0, 0 ],[ "name-too-long", null, 0, 0, 0 ],[ "no-device", null, 0, 0, 0 ],[ "no-entry", null, 0, 0, 0 ],[ "no-lock", null, 0, 0, 0 ],[ "insufficient-memory", null, 0, 0, 0 ],[ "insufficient-space", null, 0, 0, 0 ],[ "not-directory", null, 0, 0, 0 ],[ "not-empty", null, 0, 0, 0 ],[ "not-recoverable", null, 0, 0, 0 ],[ "unsupported", null, 0, 0, 0 ],[ "no-tty", null, 0, 0, 0 ],[ "no-such-device", null, 0, 0, 0 ],[ "overflow", null, 0, 0, 0 ],[ "not-permitted", null, 0, 0, 0 ],[ "pipe", null, 0, 0, 0 ],[ "read-only", null, 0, 0, 0 ],[ "invalid-seek", null, 0, 0, 0 ],[ "text-file-busy", null, 0, 0, 0 ],[ "cross-device", null, 0, 0, 0 ],[ "other", 
+      _lowerFlatOption({
+        caseMetas: [
+        [ 'none', null, 0, 0, 0 ],
+        [ 'some', _lowerFlatStringAny, 8, 4, 2],
+        ],
+        variantSize32: 12,
+        variantAlign32: 4,
+        variantPayloadOffset32: 4,
+        variantFlatCount: 3,
+        payloadMaybeNull: false,
+      })
+      , 12, 4, 3 ],],
+      variantSize32: 16,
+      variantAlign32: 4,
+      variantPayloadOffset32: 4,
+      variantFlatCount: 4,
+    } ), 24, 8, 8 ],
+    ],
+    variantSize32: 24,
+    variantAlign32: 8,
+    variantPayloadOffset32: 8,
+    variantFlatCount: 5,
+  })
+  ],
   hasResultPointer: true,
-  funcTypeIsAsync: false,
+  funcTypeIsAsync: true,
   getCallbackFn: () => null,
   getPostReturnFn: () => null,
   isCancellable: false,
@@ -28790,13 +38561,13 @@ let trampoline72 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline72,
-});
-let trampoline73 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 73,
+  importFn: _trampoline93,
+}), false, false, false));
+let trampoline94 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 94,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline73.manuallyAsync,
+  isManualAsync: _trampoline94.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28837,13 +38608,13 @@ let trampoline73 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline73,
+  importFn: _trampoline94,
 });
-let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 74,
+let trampoline95 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 95,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline74.manuallyAsync,
+  isManualAsync: _trampoline95.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28884,13 +38655,13 @@ let trampoline74 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline74,
+  importFn: _trampoline95,
 });
-let trampoline75 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 75,
+let trampoline96 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 96,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline75.manuallyAsync,
+  isManualAsync: _trampoline96.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [
   _lowerFlatOption({
@@ -28931,13 +38702,13 @@ let trampoline75 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline75,
+  importFn: _trampoline96,
 });
-let trampoline76 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 76,
+let trampoline97 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 97,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline76.manuallyAsync,
+  isManualAsync: _trampoline97.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatRecord({ fieldMetas: [['seconds', _lowerFlatS64, 8, 8 ],['nanoseconds', _lowerFlatU32, 4, 4 ],], size32: 16, align32: 8 })],
   hasResultPointer: true,
@@ -28949,13 +38720,13 @@ let trampoline76 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: undefined,
-  importFn: _trampoline76,
+  importFn: _trampoline97,
 });
-let trampoline77 = _lowerImportBackwardsCompat.bind(null, {
-  trampolineIdx: 77,
+let trampoline98 = _lowerImportBackwardsCompat.bind(null, {
+  trampolineIdx: 98,
   componentIdx: 0,
   isAsync: false,
-  isManualAsync: _trampoline77.manuallyAsync,
+  isManualAsync: _trampoline98.manuallyAsync,
   paramLiftFns: [],
   resultLowerFns: [_lowerFlatList({
     elemLowerFn: _lowerFlatTuple({ elemLowerMetas: [[_lowerFlatOwn({
@@ -28989,16 +38760,15 @@ let trampoline77 = _lowerImportBackwardsCompat.bind(null, {
   stringEncoding: 'utf8',
   getMemoryFn: () => memory0,
   getReallocFn: () => realloc0,
-  importFn: _trampoline77,
+  importFn: _trampoline98,
 });
-
-const $init = (() => {
-  let gen= (function* _initGenerator () {
+await (async () => {
+  try {
     const module0 = fetchCompile(new URL('./aws_emulator_embedded_cloudformation.core.wasm', import.meta.url));
     Promise.resolve(module0).catch(() => {});
-    const module1 = fetchCompile(new URL('./aws_emulator_embedded_cloudformation.core2.wasm', import.meta.url));
+    const module1 = base64Compile('AGFzbQEAAAABaA9gBX9/f39/AX9gAn9/AGAEf39/fwF/YAN/f38AYAR/f35/AGAFf39/f38AYAR/f39/AGAHf39/f39/fwBgAn9/AX9gA39/fwF/YAh/f39+f39/fwBgAn5/AGABfwBgA39+fwBgAAF/Azs6AAECAgEDBAQEBQMDBgEHAQIBAgEICAgICQkKCwgICQkIDAgMDAwICQkICQ0BAQEFBwEFDAwMDAwODAQFAXABODgGBgF/AUEACwe6AjsBMAAAATEAAQEyAAIBMwADATQABAE1AAUBNgAGATcABwE4AAgBOQAJAjEwAAoCMTEACwIxMgAMAjEzAA0CMTQADgIxNQAPAjE2ABACMTcAEQIxOAASAjE5ABMCMjAAFAIyMQAVAjIyABYCMjMAFwIyNAAYAjI1ABkCMjYAGgIyNwAbAjI4ABwCMjkAHQIzMAAeAjMxAB8CMzIAIAIzMwAhAjM0ACICMzUAIwIzNgAkAjM3ACUCMzgAJgIzOQAnAjQwACgCNDEAKQI0MgAqAjQzACsCNDQALAI0NQAtAjQ2AC4CNDcALwI0OAAwAjQ5ADECNTAAMgI1MQAzAjUyADQCNTMANQI1NAA2AjU1ADcIJGltcG9ydHMBAA0kZ2V0LXRscy1iYXNlADgNJHNldC10bHMtYmFzZQA5CokGOhEAIAAgASACIAMgBEEAEQAACwsAIAAgAUEBEQEACw8AIAAgASACIANBAhECAAsPACAAIAEgAiADQQMRAgALCwAgACABQQQRAQALDQAgACABIAJBBREDAAsPACAAIAEgAiADQQYRBAALDwAgACABIAIgA0EHEQQACw8AIAAgASACIANBCBEEAAsRACAAIAEgAiADIARBCREFAAsNACAAIAEgAkEKEQMACw0AIAAgASACQQsRAwALDwAgACABIAIgA0EMEQYACwsAIAAgAUENEQEACxUAIAAgASACIAMgBCAFIAZBDhEHAAsLACAAIAFBDxEBAAsPACAAIAEgAiADQRARAgALCwAgACABQRERAQALDwAgACABIAIgA0ESEQIACwsAIAAgAUETEQEACwsAIAAgAUEUEQgACwsAIAAgAUEVEQgACwsAIAAgAUEWEQgACwsAIAAgAUEXEQgACw0AIAAgASACQRgRCQALDQAgACABIAJBGREJAAsXACAAIAEgAiADIAQgBSAGIAdBGhEKAAsLACAAIAFBGxELAAsLACAAIAFBHBEIAAsLACAAIAFBHREIAAsNACAAIAEgAkEeEQkACw0AIAAgASACQR8RCQALCwAgACABQSARCAALCQAgAEEhEQwACwsAIAAgAUEiEQgACwkAIABBIxEMAAsJACAAQSQRDAALCQAgAEElEQwACwsAIAAgAUEmEQgACw0AIAAgASACQScRCQALDQAgACABIAJBKBEJAAsLACAAIAFBKREIAAsNACAAIAEgAkEqEQkACw0AIAAgASACQSsRDQALCwAgACABQSwRAQALCwAgACABQS0RAQALCwAgACABQS4RAQALEQAgACABIAIgAyAEQS8RBQALFQAgACABIAIgAyAEIAUgBkEwEQcACwsAIAAgAUExEQEACxEAIAAgASACIAMgBEEyEQUACwkAIABBMxEMAAsJACAAQTQRDAALCQAgAEE1EQwACwkAIABBNhEMAAsJACAAQTcRDAALBAAjAAsGACAAJAAL');
     Promise.resolve(module1).catch(() => {});
-    const module2 = fetchCompile(new URL('./aws_emulator_embedded_cloudformation.core3.wasm', import.meta.url));
+    const module2 = base64Compile('AGFzbQEAAAABbBBgBX9/f39/AX9gAn9/AGAEf39/fwF/YAN/f38AYAR/f35/AGAFf39/f38AYAR/f39/AGAHf39/f39/fwBgAn9/AX9gA39/fwF/YAh/f39+f39/fwBgAn5/AGABfwBgA39+fwBgAABgAX8BfwLXBj4GYWN0dWFsATAAAAZhY3R1YWwBMQABBmFjdHVhbAEyAAIGYWN0dWFsATMAAgZhY3R1YWwBNAABBmFjdHVhbAE1AAMGYWN0dWFsATYABAZhY3R1YWwBNwAEBmFjdHVhbAE4AAQGYWN0dWFsATkABQZhY3R1YWwCMTAAAwZhY3R1YWwCMTEAAwZhY3R1YWwCMTIABgZhY3R1YWwCMTMAAQZhY3R1YWwCMTQABwZhY3R1YWwCMTUAAQZhY3R1YWwCMTYAAgZhY3R1YWwCMTcAAQZhY3R1YWwCMTgAAgZhY3R1YWwCMTkAAQZhY3R1YWwCMjAACAZhY3R1YWwCMjEACAZhY3R1YWwCMjIACAZhY3R1YWwCMjMACAZhY3R1YWwCMjQACQZhY3R1YWwCMjUACQZhY3R1YWwCMjYACgZhY3R1YWwCMjcACwZhY3R1YWwCMjgACAZhY3R1YWwCMjkACAZhY3R1YWwCMzAACQZhY3R1YWwCMzEACQZhY3R1YWwCMzIACAZhY3R1YWwCMzMADAZhY3R1YWwCMzQACAZhY3R1YWwCMzUADAZhY3R1YWwCMzYADAZhY3R1YWwCMzcADAZhY3R1YWwCMzgACAZhY3R1YWwCMzkACQZhY3R1YWwCNDAACQZhY3R1YWwCNDEACAZhY3R1YWwCNDIACQZhY3R1YWwCNDMADQZhY3R1YWwCNDQAAQZhY3R1YWwCNDUAAQZhY3R1YWwCNDYAAQZhY3R1YWwCNDcABQZhY3R1YWwCNDgABwZhY3R1YWwCNDkAAQZhY3R1YWwCNTAABQZhY3R1YWwCNTEADAZhY3R1YWwCNTIADAZhY3R1YWwCNTMADAZhY3R1YWwCNTQADAZhY3R1YWwCNTUADARtYWluC19pbml0aWFsaXplAA4EbWFpbhBfX3dhc21fdGFza19ob29rAAwEbWFpbipbYXN5bmMtbGlmdF13YXNpOmh0dHAvaGFuZGxlckAwLjMuMCNoYW5kbGUADwRtYWluNFtjYWxsYmFja11bYXN5bmMtbGlmdF13YXNpOmh0dHAvaGFuZGxlckAwLjMuMCNoYW5kbGUACQRtYWluDGNhYmlfcmVhbGxvYwACBHNoaW0IJGltcG9ydHMBcAE4OAMFBA8JAg4HGQMFaG9vazAAPQVob29rMQA+BWhvb2syAD8IAUAJPgEAQQALOAABPwMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ClsEGQEBf0ECEDkgABA6IQFBBEEFIAEbEDkgAQsdAQF/QQMQOSAAIAEgAhA7IQNBBEEFIAMbEDkgAwsUAEEMEDkgACABIAIgAxA8QQ0QOQsMAEEGEDkQOEEHEDkL');
     Promise.resolve(module2).catch(() => {});
     const instanceFlags0 = new WebAssembly.Global({ value: "i32", mutable: true }, 1);
     INSTANCE_FLAGS.set(0, instanceFlags0);
@@ -29020,218 +38790,288 @@ const $init = (() => {
         _setGlobalCurrentThreadMeta({ componentIdx: 0, taskID, threadID });
       }
       
-      ({ exports: exports0 } = yield instantiateCore(yield module1));
-      ({ exports: exports1 } = yield instantiateCore(yield module0, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
-        $root: {
-          "[subtask-cancel]": trampoline32,
-          "[subtask-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline33), true), { _jcoMaySuspend: false }),
-          "[waitable-join]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline24), true), { _jcoMaySuspend: false }),
-          "[waitable-set-drop]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline25), true), { _jcoMaySuspend: false }),
-          "[waitable-set-new]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline23), true), { _jcoMaySuspend: false }),
-          "[waitable-set-poll]": exports0["23"],
-          "[waitable-set-wait]": exports0["24"],
+      ({ exports: exports0 } = await instantiateCore(await module1));
+      ({ exports: exports1 } = await instantiateCore(await module0, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
+        __proto__: null,
+        ["$root"]: {
+          __proto__: null,
+          ["[subtask-cancel]"]: trampoline4,
+          ["[subtask-drop]"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline34), true), { _jcoMaySuspend: false }),
+          ["[waitable-join]"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline31), true), { _jcoMaySuspend: false }),
+          ["[waitable-set-drop]"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline32), true), { _jcoMaySuspend: false }),
+          ["[waitable-set-new]"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline30), true), { _jcoMaySuspend: false }),
+          ["[waitable-set-poll]"]: exports0["28"],
+          ["[waitable-set-wait]"]: exports0["29"],
         },
-        "[export]$root": {
-          "[task-cancel]": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline26), true), { _jcoMaySuspend: false }),
+        ["[export]$root"]: {
+          __proto__: null,
+          ["[task-cancel]"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline33), true), { _jcoMaySuspend: false }),
         },
-        "[export]wasi:http/handler@0.3.0": {
-          "[task-return]handle": exports0["17"],
+        ["[export]wasi:http/handler@0.3.0"]: {
+          __proto__: null,
+          ["[task-return]handle"]: exports0["26"],
         },
-        env: {
-          __wasm_get_stack_pointer: contextGet.bind(null, { componentIdx: 0, slot: 0 }),
-          __wasm_get_tls_base: Object.assign(exports0["$get-tls-base"], { _jcoMaySuspend: false }),
-          __wasm_set_stack_pointer: contextSet.bind(null, { componentIdx: 0, slot: 0 }),
-          __wasm_set_tls_base: Object.assign(exports0["$set-tls-base"], { _jcoMaySuspend: false }),
+        ["env"]: {
+          __proto__: null,
+          ["__wasm_get_stack_pointer"]: contextSlotAccessor({ componentIdx: 0, slot: 0 }, 'get'),
+          ["__wasm_get_tls_base"]: Object.assign(exports0["$get-tls-base"], { _jcoMaySuspend: false }),
+          ["__wasm_set_stack_pointer"]: contextSlotAccessor({ componentIdx: 0, slot: 0 }, 'set'),
+          ["__wasm_set_tls_base"]: Object.assign(exports0["$set-tls-base"], { _jcoMaySuspend: false }),
         },
-        "wasi:cli/environment@0.3.0": {
-          "get-environment": exports0["35"],
+        ["wasi:cli/environment@0.3.0"]: {
+          __proto__: null,
+          ["get-arguments"]: exports0["35"],
+          ["get-environment"]: exports0["36"],
         },
-        "wasi:cli/exit@0.3.0": {
-          exit: Object.assign(_guardTrap(0, trampoline34, false), { _jcoMaySuspend: false }),
-          "exit-with-code": Object.assign(_guardTrap(0, trampoline35, false), { _jcoMaySuspend: false }),
+        ["wasi:cli/exit@0.3.0"]: {
+          __proto__: null,
+          ["exit"]: Object.assign(_guardTrap(0, trampoline41, false), { _jcoMaySuspend: false }),
+          ["exit-with-code"]: Object.assign(_guardTrap(0, trampoline42, false), { _jcoMaySuspend: false }),
         },
-        "wasi:cli/stderr@0.3.0": {
-          "write-via-stream": Object.assign(_guardTrap(0, trampoline37, false), { _jcoMaySuspend: false }),
+        ["wasi:cli/stderr@0.3.0"]: {
+          __proto__: null,
+          ["write-via-stream"]: Object.assign(_guardTrap(0, trampoline44, false), { _jcoMaySuspend: false }),
         },
-        "wasi:cli/stdin@0.3.0": {
-          "[async-lower][future-read-1]read-via-stream": exports0["21"],
-          "[async-lower][stream-read-0]read-via-stream": exports0["20"],
-          "[async-lower][stream-write-0]read-via-stream": exports0["19"],
-          "[future-drop-readable-1]read-via-stream": Object.assign(_guardTrap(0, trampoline27, true), { _jcoMaySuspend: false }),
-          "[stream-cancel-read-0]read-via-stream": trampoline11,
-          "[stream-cancel-write-0]read-via-stream": trampoline10,
-          "[stream-drop-readable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0]read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
-          "read-via-stream": exports0["22"],
+        ["wasi:cli/stdin@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower][future-read-1]read-via-stream"]: exports0["32"],
+          ["[async-lower][stream-read-0]read-via-stream"]: exports0["31"],
+          ["[async-lower][stream-write-0]read-via-stream"]: exports0["30"],
+          ["[future-drop-readable-1]read-via-stream"]: Object.assign(_guardTrap(0, trampoline35, true), { _jcoMaySuspend: false }),
+          ["[stream-cancel-read-0]read-via-stream"]: trampoline18,
+          ["[stream-cancel-write-0]read-via-stream"]: trampoline17,
+          ["[stream-drop-readable-0]read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline20), true), { _jcoMaySuspend: false }),
+          ["[stream-drop-writable-0]read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline19), true), { _jcoMaySuspend: false }),
+          ["[stream-new-0]read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
+          ["read-via-stream"]: exports0["33"],
         },
-        "wasi:cli/stdout@0.3.0": {
-          "[async-lower][future-read-1]write-via-stream": exports0["26"],
-          "[future-drop-readable-1]write-via-stream": Object.assign(_guardTrap(0, trampoline27, true), { _jcoMaySuspend: false }),
-          "write-via-stream": Object.assign(_guardTrap(0, trampoline36, false), { _jcoMaySuspend: false }),
+        ["wasi:cli/stdout@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower][future-read-1]write-via-stream"]: exports0["38"],
+          ["[future-drop-readable-1]write-via-stream"]: Object.assign(_guardTrap(0, trampoline35, true), { _jcoMaySuspend: false }),
+          ["write-via-stream"]: Object.assign(_guardTrap(0, trampoline43, false), { _jcoMaySuspend: false }),
         },
-        "wasi:cli/terminal-input@0.3.0": {
-          "[resource-drop]terminal-input": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline28), true), { _jcoMaySuspend: false }),
+        ["wasi:cli/terminal-input@0.3.0"]: {
+          __proto__: null,
+          ["[resource-drop]terminal-input"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline36), true), { _jcoMaySuspend: false }),
         },
-        "wasi:cli/terminal-output@0.3.0": {
-          "[resource-drop]terminal-output": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline29), true), { _jcoMaySuspend: false }),
+        ["wasi:cli/terminal-output@0.3.0"]: {
+          __proto__: null,
+          ["[resource-drop]terminal-output"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline37), true), { _jcoMaySuspend: false }),
         },
-        "wasi:cli/terminal-stderr@0.3.0": {
-          "get-terminal-stderr": exports0["38"],
+        ["wasi:cli/terminal-stderr@0.3.0"]: {
+          __proto__: null,
+          ["get-terminal-stderr"]: exports0["53"],
         },
-        "wasi:cli/terminal-stdin@0.3.0": {
-          "get-terminal-stdin": exports0["36"],
+        ["wasi:cli/terminal-stdin@0.3.0"]: {
+          __proto__: null,
+          ["get-terminal-stdin"]: exports0["51"],
         },
-        "wasi:cli/terminal-stdout@0.3.0": {
-          "get-terminal-stdout": exports0["37"],
+        ["wasi:cli/terminal-stdout@0.3.0"]: {
+          __proto__: null,
+          ["get-terminal-stdout"]: exports0["52"],
         },
-        "wasi:clocks/monotonic-clock@0.3.0": {
-          "[async-lower]wait-for": trampoline40,
-          "[async-lower]wait-until": trampoline39,
-          now: Object.assign(_guardTrap(0, trampoline38, false), { _jcoMaySuspend: false }),
+        ["wasi:clocks/monotonic-clock@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower]wait-for"]: trampoline16,
+          ["[async-lower]wait-until"]: trampoline15,
+          ["get-resolution"]: Object.assign(_guardTrap(0, trampoline45, false), { _jcoMaySuspend: false }),
+          ["now"]: Object.assign(_guardTrap(0, trampoline14, false), { _jcoMaySuspend: false }),
         },
-        "wasi:clocks/system-clock@0.3.0": {
-          now: exports0["39"],
+        ["wasi:clocks/system-clock@0.3.0"]: {
+          __proto__: null,
+          ["get-resolution"]: Object.assign(_guardTrap(0, trampoline46, false), { _jcoMaySuspend: false }),
+          ["now"]: exports0["54"],
         },
-        "wasi:filesystem/preopens@0.3.0": {
-          "get-directories": exports0["40"],
+        ["wasi:filesystem/preopens@0.3.0"]: {
+          __proto__: null,
+          ["get-directories"]: exports0["55"],
         },
-        "wasi:filesystem/types@0.3.0": {
-          "[async-lower][future-read-1][method]descriptor.read-via-stream": exports0["29"],
-          "[async-lower][stream-read-0][method]descriptor.read-via-stream": exports0["27"],
-          "[async-lower][stream-write-0][method]descriptor.read-via-stream": exports0["28"],
-          "[future-drop-readable-1][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, trampoline31, true), { _jcoMaySuspend: false }),
-          "[method]descriptor.append-via-stream": Object.assign(_guardTrap(0, trampoline42, false), { _jcoMaySuspend: false }),
-          "[method]descriptor.get-flags": exports0["31"],
-          "[method]descriptor.metadata-hash": exports0["34"],
-          "[method]descriptor.open-at": exports0["33"],
-          "[method]descriptor.read-via-stream": exports0["30"],
-          "[method]descriptor.stat": exports0["32"],
-          "[method]descriptor.write-via-stream": Object.assign(_guardTrap(0, trampoline41, false), { _jcoMaySuspend: false }),
-          "[resource-drop]descriptor": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline30), true), { _jcoMaySuspend: false }),
-          "[stream-cancel-read-0][method]descriptor.read-via-stream": trampoline11,
-          "[stream-cancel-write-0][method]descriptor.read-via-stream": trampoline10,
-          "[stream-drop-readable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0][method]descriptor.read-via-stream": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
+        ["wasi:filesystem/types@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower][future-read-1][method]descriptor.read-via-stream"]: exports0["41"],
+          ["[async-lower][stream-read-0][method]descriptor.read-directory"]: exports0["42"],
+          ["[async-lower][stream-read-0][method]descriptor.read-via-stream"]: exports0["39"],
+          ["[async-lower][stream-write-0][method]descriptor.read-via-stream"]: exports0["40"],
+          ["[future-drop-readable-1][method]descriptor.read-via-stream"]: Object.assign(_guardTrap(0, trampoline39, true), { _jcoMaySuspend: false }),
+          ["[method]descriptor.append-via-stream"]: Object.assign(_guardTrap(0, trampoline48, false), { _jcoMaySuspend: false }),
+          ["[method]descriptor.get-flags"]: exports0["44"],
+          ["[method]descriptor.metadata-hash"]: exports0["49"],
+          ["[method]descriptor.metadata-hash-at"]: exports0["50"],
+          ["[method]descriptor.open-at"]: exports0["48"],
+          ["[method]descriptor.read-directory"]: exports0["45"],
+          ["[method]descriptor.read-via-stream"]: exports0["43"],
+          ["[method]descriptor.stat"]: exports0["46"],
+          ["[method]descriptor.stat-at"]: exports0["47"],
+          ["[method]descriptor.write-via-stream"]: Object.assign(_guardTrap(0, trampoline47, false), { _jcoMaySuspend: false }),
+          ["[resource-drop]descriptor"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline38), true), { _jcoMaySuspend: false }),
+          ["[stream-cancel-read-0][method]descriptor.read-via-stream"]: trampoline18,
+          ["[stream-cancel-write-0][method]descriptor.read-via-stream"]: trampoline17,
+          ["[stream-drop-readable-0][method]descriptor.read-directory"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline40), true), { _jcoMaySuspend: false }),
+          ["[stream-drop-readable-0][method]descriptor.read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline20), true), { _jcoMaySuspend: false }),
+          ["[stream-drop-writable-0][method]descriptor.read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline19), true), { _jcoMaySuspend: false }),
+          ["[stream-new-0][method]descriptor.read-via-stream"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
         },
-        "wasi:http/types@0.3.0": {
-          "[async-lower][future-read-1][static]request.new": exports0["12"],
-          "[async-lower][future-read-2][static]request.new": exports0["14"],
-          "[async-lower][future-write-1][static]request.new": exports0["11"],
-          "[async-lower][future-write-2][static]request.new": exports0["13"],
-          "[async-lower][stream-read-0][static]request.new": exports0["16"],
-          "[async-lower][stream-write-0][static]request.new": exports0["15"],
-          "[future-cancel-read-1][static]request.new": trampoline15,
-          "[future-cancel-read-2][static]request.new": trampoline19,
-          "[future-cancel-write-1][static]request.new": trampoline14,
-          "[future-cancel-write-2][static]request.new": trampoline18,
-          "[future-drop-readable-1][static]request.new": Object.assign(_guardTrap(0, trampoline17, true), { _jcoMaySuspend: false }),
-          "[future-drop-readable-2][static]request.new": Object.assign(_guardTrap(0, trampoline21, true), { _jcoMaySuspend: false }),
-          "[future-drop-writable-1][static]request.new": Object.assign(_guardTrap(0, trampoline16, true), { _jcoMaySuspend: false }),
-          "[future-drop-writable-2][static]request.new": Object.assign(_guardTrap(0, trampoline20, true), { _jcoMaySuspend: false }),
-          "[future-new-1][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
-          "[future-new-2][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline22), true), { _jcoMaySuspend: false }),
-          "[method]fields.copy-all": exports0["7"],
-          "[method]fields.get": exports0["6"],
-          "[method]request-options.clone": Object.assign(_guardTrap(0, trampoline8, false), { _jcoMaySuspend: false }),
-          "[method]request.get-authority": exports0["0"],
-          "[method]request.get-headers": Object.assign(_guardTrap(0, trampoline7, false), { _jcoMaySuspend: false }),
-          "[method]request.get-method": exports0["8"],
-          "[method]request.get-options": exports0["2"],
-          "[method]request.get-path-with-query": exports0["9"],
-          "[method]request.get-scheme": exports0["10"],
-          "[method]response.set-status-code": Object.assign(_guardTrap(0, trampoline9, false), { _jcoMaySuspend: false }),
-          "[resource-drop]fields": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline0), true), { _jcoMaySuspend: false }),
-          "[resource-drop]request": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline1), true), { _jcoMaySuspend: false }),
-          "[resource-drop]request-options": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline4), true), { _jcoMaySuspend: false }),
-          "[resource-drop]response": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline2), true), { _jcoMaySuspend: false }),
-          "[static]fields.from-list": exports0["5"],
-          "[static]request.consume-body": exports0["3"],
-          "[static]response.new": exports0["4"],
-          "[stream-cancel-read-0][static]request.new": trampoline11,
-          "[stream-cancel-write-0][static]request.new": trampoline10,
-          "[stream-drop-readable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline13), true), { _jcoMaySuspend: false }),
-          "[stream-drop-writable-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline12), true), { _jcoMaySuspend: false }),
-          "[stream-new-0][static]request.new": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
+        ["wasi:http/client@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower]send"]: exports0["34"],
         },
-        "wasi:random/insecure-seed@0.3.0": {
-          "get-insecure-seed": exports0["25"],
+        ["wasi:http/types@0.3.0"]: {
+          __proto__: null,
+          ["[async-lower][future-read-1][static]request.new"]: exports0["21"],
+          ["[async-lower][future-read-2][static]request.new"]: exports0["23"],
+          ["[async-lower][future-write-1][static]request.new"]: exports0["20"],
+          ["[async-lower][future-write-2][static]request.new"]: exports0["22"],
+          ["[async-lower][stream-read-0][static]request.new"]: exports0["25"],
+          ["[async-lower][stream-write-0][static]request.new"]: exports0["24"],
+          ["[constructor]request-options"]: Object.assign(_guardTrap(0, trampoline9, false), { _jcoMaySuspend: false }),
+          ["[future-cancel-read-1][static]request.new"]: trampoline22,
+          ["[future-cancel-read-2][static]request.new"]: trampoline26,
+          ["[future-cancel-write-1][static]request.new"]: trampoline21,
+          ["[future-cancel-write-2][static]request.new"]: trampoline25,
+          ["[future-drop-readable-1][static]request.new"]: Object.assign(_guardTrap(0, trampoline24, true), { _jcoMaySuspend: false }),
+          ["[future-drop-readable-2][static]request.new"]: Object.assign(_guardTrap(0, trampoline28, true), { _jcoMaySuspend: false }),
+          ["[future-drop-writable-1][static]request.new"]: Object.assign(_guardTrap(0, trampoline23, true), { _jcoMaySuspend: false }),
+          ["[future-drop-writable-2][static]request.new"]: Object.assign(_guardTrap(0, trampoline27, true), { _jcoMaySuspend: false }),
+          ["[future-new-1][static]request.new"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline7), true), { _jcoMaySuspend: false }),
+          ["[future-new-2][static]request.new"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline29), true), { _jcoMaySuspend: false }),
+          ["[method]fields.copy-all"]: exports0["13"],
+          ["[method]fields.get"]: exports0["12"],
+          ["[method]request-options.clone"]: Object.assign(_guardTrap(0, trampoline10, false), { _jcoMaySuspend: false }),
+          ["[method]request-options.set-between-bytes-timeout"]: exports0["8"],
+          ["[method]request-options.set-connect-timeout"]: exports0["6"],
+          ["[method]request-options.set-first-byte-timeout"]: exports0["7"],
+          ["[method]request.get-authority"]: exports0["1"],
+          ["[method]request.get-headers"]: Object.assign(_guardTrap(0, trampoline8, false), { _jcoMaySuspend: false }),
+          ["[method]request.get-method"]: exports0["15"],
+          ["[method]request.get-options"]: exports0["4"],
+          ["[method]request.get-path-with-query"]: exports0["17"],
+          ["[method]request.get-scheme"]: exports0["19"],
+          ["[method]request.set-authority"]: exports0["3"],
+          ["[method]request.set-method"]: exports0["16"],
+          ["[method]request.set-path-with-query"]: exports0["18"],
+          ["[method]request.set-scheme"]: exports0["0"],
+          ["[method]response.get-headers"]: Object.assign(_guardTrap(0, trampoline13, false), { _jcoMaySuspend: false }),
+          ["[method]response.get-status-code"]: Object.assign(_guardTrap(0, trampoline11, false), { _jcoMaySuspend: false }),
+          ["[method]response.set-status-code"]: Object.assign(_guardTrap(0, trampoline12, false), { _jcoMaySuspend: false }),
+          ["[resource-drop]fields"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline0), true), { _jcoMaySuspend: false }),
+          ["[resource-drop]request"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline1), true), { _jcoMaySuspend: false }),
+          ["[resource-drop]request-options"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline5), true), { _jcoMaySuspend: false }),
+          ["[resource-drop]response"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline2), true), { _jcoMaySuspend: false }),
+          ["[static]fields.from-list"]: exports0["11"],
+          ["[static]request.consume-body"]: exports0["5"],
+          ["[static]request.new"]: exports0["14"],
+          ["[static]response.consume-body"]: exports0["10"],
+          ["[static]response.new"]: exports0["9"],
+          ["[stream-cancel-read-0][static]request.new"]: trampoline18,
+          ["[stream-cancel-write-0][static]request.new"]: trampoline17,
+          ["[stream-drop-readable-0][static]request.new"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline20), true), { _jcoMaySuspend: false }),
+          ["[stream-drop-writable-0][static]request.new"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline19), true), { _jcoMaySuspend: false }),
+          ["[stream-new-0][static]request.new"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline6), true), { _jcoMaySuspend: false }),
         },
-        "wasi:random/random@0.3.0": {
-          "get-random-bytes": exports0["18"],
-          "get-random-u64": Object.assign(_guardTrap(0, trampoline3, false), { _jcoMaySuspend: false }),
+        ["wasi:random/insecure-seed@0.3.0"]: {
+          __proto__: null,
+          ["get-insecure-seed"]: exports0["37"],
+        },
+        ["wasi:random/random@0.3.0"]: {
+          __proto__: null,
+          ["get-random-bytes"]: exports0["27"],
+          ["get-random-u64"]: Object.assign(_guardTrap(0, trampoline3, false), { _jcoMaySuspend: false }),
         },
       })));
       memory0 = exports1.memory;
-      realloc0 = (oldPtr, oldSize, align, newSize) => exports0["1"](oldPtr, oldSize, align, newSize) >>> 0;
+      realloc0 = guardCannotLeave(0, (oldPtr, oldSize, align, newSize) => exports0["2"](oldPtr, oldSize, align, newSize) >>> 0, true);
       
       try {
-        const realloc0Promising = WebAssembly.promising(exports0["1"]);
+        const realloc0Promising = guardCannotLeave(0, WebAssembly.promising(exports0["2"]), true);
         realloc0Async = async (oldPtr, oldSize, align, newSize) => (await realloc0Promising(oldPtr, oldSize, align, newSize)) >>> 0;
       } catch(err) {
         realloc0Async = realloc0;
       }
       
-      ({ exports: exports2 } = yield instantiateCore(yield module2, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
-        actual: {
-          "0": Object.assign(_guardTrap(0, trampoline43, false), { _jcoMaySuspend: false }),
-          "1": Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
-          "10": Object.assign(_guardTrap(0, trampoline52, false), { _jcoMaySuspend: false }),
-          "11": Object.assign(_guardTrap(0, trampoline53, true), { _jcoMaySuspend: false }),
-          "12": Object.assign(_guardTrap(0, trampoline54, true), { _jcoMaySuspend: false }),
-          "13": Object.assign(_guardTrap(0, trampoline55, true), { _jcoMaySuspend: false }),
-          "14": Object.assign(_guardTrap(0, trampoline56, true), { _jcoMaySuspend: false }),
-          "15": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "16": Object.assign(_guardTrap(0, trampoline58, true), { _jcoMaySuspend: false }),
-          "17": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline59), true), { _jcoMaySuspend: false }),
-          "18": Object.assign(_guardTrap(0, trampoline60, false), { _jcoMaySuspend: false }),
-          "19": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "2": Object.assign(_guardTrap(0, trampoline44, false), { _jcoMaySuspend: false }),
-          "20": Object.assign(_guardTrap(0, trampoline58, true), { _jcoMaySuspend: false }),
-          "21": Object.assign(_guardTrap(0, trampoline61, true), { _jcoMaySuspend: false }),
-          "22": Object.assign(_guardTrap(0, trampoline62, false), { _jcoMaySuspend: false }),
-          "23": Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline63), true), { _jcoMaySuspend: false }),
-          "24": trampoline64,
-          "25": Object.assign(_guardTrap(0, trampoline65, false), { _jcoMaySuspend: false }),
-          "26": Object.assign(_guardTrap(0, trampoline61, true), { _jcoMaySuspend: false }),
-          "27": Object.assign(_guardTrap(0, trampoline58, true), { _jcoMaySuspend: false }),
-          "28": Object.assign(_guardTrap(0, trampoline57, true), { _jcoMaySuspend: false }),
-          "29": Object.assign(_guardTrap(0, trampoline66, true), { _jcoMaySuspend: false }),
-          "3": Object.assign(_guardTrap(0, trampoline45, false), { _jcoMaySuspend: false }),
-          "30": Object.assign(_guardTrap(0, trampoline67, false), { _jcoMaySuspend: false }),
-          "31": trampoline68,
-          "32": trampoline69,
-          "33": trampoline70,
-          "34": trampoline71,
-          "35": Object.assign(_guardTrap(0, trampoline72, false), { _jcoMaySuspend: false }),
-          "36": Object.assign(_guardTrap(0, trampoline73, false), { _jcoMaySuspend: false }),
-          "37": Object.assign(_guardTrap(0, trampoline74, false), { _jcoMaySuspend: false }),
-          "38": Object.assign(_guardTrap(0, trampoline75, false), { _jcoMaySuspend: false }),
-          "39": Object.assign(_guardTrap(0, trampoline76, false), { _jcoMaySuspend: false }),
-          "4": Object.assign(_guardTrap(0, trampoline46, false), { _jcoMaySuspend: false }),
-          "40": Object.assign(_guardTrap(0, trampoline77, false), { _jcoMaySuspend: false }),
-          "5": Object.assign(_guardTrap(0, trampoline47, false), { _jcoMaySuspend: false }),
-          "6": Object.assign(_guardTrap(0, trampoline48, false), { _jcoMaySuspend: false }),
-          "7": Object.assign(_guardTrap(0, trampoline49, false), { _jcoMaySuspend: false }),
-          "8": Object.assign(_guardTrap(0, trampoline50, false), { _jcoMaySuspend: false }),
-          "9": Object.assign(_guardTrap(0, trampoline51, false), { _jcoMaySuspend: false }),
+      ({ exports: exports2 } = await instantiateCore(await module2, (_setGlobalCurrentThreadMeta({ componentIdx: 0, taskID: _initTaskID0, threadID: _initThreadID0 }), {
+        __proto__: null,
+        ["actual"]: {
+          __proto__: null,
+          ["0"]: Object.assign(_guardTrap(0, trampoline49, false), { _jcoMaySuspend: false }),
+          ["1"]: Object.assign(_guardTrap(0, trampoline50, false), { _jcoMaySuspend: false }),
+          ["10"]: Object.assign(_guardTrap(0, trampoline58, false), { _jcoMaySuspend: false }),
+          ["11"]: Object.assign(_guardTrap(0, trampoline59, false), { _jcoMaySuspend: false }),
+          ["12"]: Object.assign(_guardTrap(0, trampoline60, false), { _jcoMaySuspend: false }),
+          ["13"]: Object.assign(_guardTrap(0, trampoline61, false), { _jcoMaySuspend: false }),
+          ["14"]: Object.assign(_guardTrap(0, trampoline62, false), { _jcoMaySuspend: false }),
+          ["15"]: Object.assign(_guardTrap(0, trampoline63, false), { _jcoMaySuspend: false }),
+          ["16"]: Object.assign(_guardTrap(0, trampoline64, false), { _jcoMaySuspend: false }),
+          ["17"]: Object.assign(_guardTrap(0, trampoline65, false), { _jcoMaySuspend: false }),
+          ["18"]: Object.assign(_guardTrap(0, trampoline66, false), { _jcoMaySuspend: false }),
+          ["19"]: Object.assign(_guardTrap(0, trampoline67, false), { _jcoMaySuspend: false }),
+          ["2"]: Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
+          ["20"]: Object.assign(_guardTrap(0, trampoline68, true), { _jcoMaySuspend: false }),
+          ["21"]: Object.assign(_guardTrap(0, trampoline69, true), { _jcoMaySuspend: false }),
+          ["22"]: Object.assign(_guardTrap(0, trampoline70, true), { _jcoMaySuspend: false }),
+          ["23"]: Object.assign(_guardTrap(0, trampoline71, true), { _jcoMaySuspend: false }),
+          ["24"]: Object.assign(_guardTrap(0, trampoline72, true), { _jcoMaySuspend: false }),
+          ["25"]: Object.assign(_guardTrap(0, trampoline73, true), { _jcoMaySuspend: false }),
+          ["26"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline74), true), { _jcoMaySuspend: false }),
+          ["27"]: Object.assign(_guardTrap(0, trampoline75, false), { _jcoMaySuspend: false }),
+          ["28"]: Object.assign(_guardTrap(0, _guardMayLeave(0, trampoline76), true), { _jcoMaySuspend: false }),
+          ["29"]: trampoline77,
+          ["3"]: Object.assign(_guardTrap(0, trampoline51, false), { _jcoMaySuspend: false }),
+          ["30"]: Object.assign(_guardTrap(0, trampoline72, true), { _jcoMaySuspend: false }),
+          ["31"]: Object.assign(_guardTrap(0, trampoline73, true), { _jcoMaySuspend: false }),
+          ["32"]: Object.assign(_guardTrap(0, trampoline78, true), { _jcoMaySuspend: false }),
+          ["33"]: Object.assign(_guardTrap(0, trampoline79, false), { _jcoMaySuspend: false }),
+          ["34"]: trampoline80,
+          ["35"]: Object.assign(_guardTrap(0, trampoline81, false), { _jcoMaySuspend: false }),
+          ["36"]: Object.assign(_guardTrap(0, trampoline82, false), { _jcoMaySuspend: false }),
+          ["37"]: Object.assign(_guardTrap(0, trampoline83, false), { _jcoMaySuspend: false }),
+          ["38"]: Object.assign(_guardTrap(0, trampoline78, true), { _jcoMaySuspend: false }),
+          ["39"]: Object.assign(_guardTrap(0, trampoline73, true), { _jcoMaySuspend: false }),
+          ["4"]: Object.assign(_guardTrap(0, trampoline52, false), { _jcoMaySuspend: false }),
+          ["40"]: Object.assign(_guardTrap(0, trampoline72, true), { _jcoMaySuspend: false }),
+          ["41"]: Object.assign(_guardTrap(0, trampoline84, true), { _jcoMaySuspend: false }),
+          ["42"]: Object.assign(_guardTrap(0, trampoline85, true), { _jcoMaySuspend: false }),
+          ["43"]: Object.assign(_guardTrap(0, trampoline86, false), { _jcoMaySuspend: false }),
+          ["44"]: trampoline87,
+          ["45"]: Object.assign(_guardTrap(0, trampoline88, false), { _jcoMaySuspend: false }),
+          ["46"]: trampoline89,
+          ["47"]: trampoline90,
+          ["48"]: trampoline91,
+          ["49"]: trampoline92,
+          ["5"]: Object.assign(_guardTrap(0, trampoline53, false), { _jcoMaySuspend: false }),
+          ["50"]: trampoline93,
+          ["51"]: Object.assign(_guardTrap(0, trampoline94, false), { _jcoMaySuspend: false }),
+          ["52"]: Object.assign(_guardTrap(0, trampoline95, false), { _jcoMaySuspend: false }),
+          ["53"]: Object.assign(_guardTrap(0, trampoline96, false), { _jcoMaySuspend: false }),
+          ["54"]: Object.assign(_guardTrap(0, trampoline97, false), { _jcoMaySuspend: false }),
+          ["55"]: Object.assign(_guardTrap(0, trampoline98, false), { _jcoMaySuspend: false }),
+          ["6"]: Object.assign(_guardTrap(0, trampoline54, false), { _jcoMaySuspend: false }),
+          ["7"]: Object.assign(_guardTrap(0, trampoline55, false), { _jcoMaySuspend: false }),
+          ["8"]: Object.assign(_guardTrap(0, trampoline56, false), { _jcoMaySuspend: false }),
+          ["9"]: Object.assign(_guardTrap(0, trampoline57, false), { _jcoMaySuspend: false }),
         },
-        main: {
-          "[async-lift]wasi:http/handler@0.3.0#handle": exports1["[async-lift]wasi:http/handler@0.3.0#handle"],
-          "[callback][async-lift]wasi:http/handler@0.3.0#handle": exports1["[callback][async-lift]wasi:http/handler@0.3.0#handle"],
-          __wasm_task_hook: exports1.__wasm_task_hook,
-          _initialize: Object.assign(exports1._initialize, { _jcoMaySuspend: false }),
-          cabi_realloc: Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
+        ["main"]: {
+          __proto__: null,
+          ["[async-lift]wasi:http/handler@0.3.0#handle"]: exports1["[async-lift]wasi:http/handler@0.3.0#handle"],
+          ["[callback][async-lift]wasi:http/handler@0.3.0#handle"]: exports1["[callback][async-lift]wasi:http/handler@0.3.0#handle"],
+          ["__wasm_task_hook"]: exports1.__wasm_task_hook,
+          ["_initialize"]: Object.assign(exports1._initialize, { _jcoMaySuspend: false }),
+          ["cabi_realloc"]: Object.assign(exports1.cabi_realloc, { _jcoMaySuspend: false }),
         },
-        shim: {
-          $imports: exports0.$imports,
+        ["shim"]: {
+          __proto__: null,
+          ["$imports"]: exports0.$imports,
         },
       })));
       
       callback_0 = WebAssembly.promising(exports2.hook1);
       callback_0.fnName = "exports2.hook1";
       
+      registerGlobalMemoryForComponent({
+        componentIdx: 0,
+        memoryIdx: 0,
+        memory: memory0,
+      });
       registerGlobalMemoryForComponent({
         componentIdx: 0,
         memoryIdx: 0,
@@ -29254,43 +39094,13 @@ const $init = (() => {
       
     }
     exports2Hook0 = WebAssembly.promising(exports2.hook0);
-  })();
-  let promise, resolve, reject;
-  function normalizeInstantiationError(e) {
-    // Native JSPI rejects a suspending import called from a
-    // core start function before entering its JS wrapper.
-    // At component instantiation time that always means the
-    // implicit synchronous task attempted to block.
+  } catch (e) {
     if (typeof WebAssembly !== 'undefined' && typeof WebAssembly.SuspendError === 'function' && e instanceof WebAssembly.SuspendError) {
-      return new WebAssembly.RuntimeError('cannot block a synchronous task before returning');
+      throw new WebAssembly.RuntimeError('cannot block a synchronous task before returning');
     }
-    return e;
+    throw e;
   }
-  function runNext(value) {
-    try {
-      let done;
-      do {
-        ({ value, done } = gen.next(value));
-      } while (!(value instanceof Promise) && !done);
-      if (done) {
-        if (resolve) resolve(value);
-        else return value;
-      }
-      if (!promise) promise = new Promise((_resolve, _reject) => (resolve = _resolve, reject= _reject));
-      value.then(runNext, e => reject(normalizeInstantiationError(e)));
-    }
-    catch (e) {
-      e = normalizeInstantiationError(e);
-      if (reject) reject(e);
-      else throw e;
-    }
-  }
-  const maybeSyncReturn = runNext(null);
-  return promise || maybeSyncReturn;
-})();
-
-await $init;
-const handler030 = {
+})();const handler030 = {
   handle: handle,
   
 };

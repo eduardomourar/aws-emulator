@@ -112,15 +112,6 @@ export interface ErrorCodeOther {
   tag: 'other',
   val: string | undefined,
 }
-export type Filesize = bigint;
-export interface DescriptorFlags {
-  read?: boolean,
-  write?: boolean,
-  fileIntegritySync?: boolean,
-  dataIntegritySync?: boolean,
-  requestedWriteSync?: boolean,
-  mutateDirectory?: boolean,
-}
 export type DescriptorType = DescriptorTypeBlockDevice | DescriptorTypeCharacterDevice | DescriptorTypeDirectory | DescriptorTypeFifo | DescriptorTypeSymbolicLink | DescriptorTypeRegularFile | DescriptorTypeSocket | DescriptorTypeOther;
 export interface DescriptorTypeBlockDevice {
   tag: 'block-device',
@@ -146,6 +137,19 @@ export interface DescriptorTypeSocket {
 export interface DescriptorTypeOther {
   tag: 'other',
   val: string | undefined,
+}
+export interface DirectoryEntry {
+  type: DescriptorType,
+  name: string,
+}
+export type Filesize = bigint;
+export interface DescriptorFlags {
+  read?: boolean,
+  write?: boolean,
+  fileIntegritySync?: boolean,
+  dataIntegritySync?: boolean,
+  requestedWriteSync?: boolean,
+  mutateDirectory?: boolean,
 }
 export type LinkCount = bigint;
 export type Instant = import('./wasi-clocks-system-clock.js').Instant;
@@ -183,17 +187,26 @@ export class Descriptor {
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  getFlags(): Promise<DescriptorFlags> | DescriptorFlags;
+  getFlags(): Promise<DescriptorFlags>;
+  readDirectory(): [AsyncIterable<DirectoryEntry>, PromiseLike<Result<void, ErrorCode>> & { [Symbol.dispose]?(): void }];
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  stat(): Promise<DescriptorStat> | DescriptorStat;
+  stat(): Promise<DescriptorStat>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor> | Descriptor;
+  statAt(pathFlags: PathFlags, path: string): Promise<DescriptorStat>;
   /**
   * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
-  metadataHash(): Promise<MetadataHashValue> | MetadataHashValue;
+  openAt(pathFlags: PathFlags, path: string, openFlags: OpenFlags, flags: DescriptorFlags): Promise<Descriptor>;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  metadataHash(): Promise<MetadataHashValue>;
+  /**
+  * @throws {ErrorCode} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  metadataHashAt(pathFlags: PathFlags, path: string): Promise<MetadataHashValue>;
 }

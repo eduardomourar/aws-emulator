@@ -145,7 +145,30 @@ export interface ErrorCodeInternalError {
   tag: 'internal-error',
   val: string | undefined,
 }
+export type Scheme = SchemeHttp | SchemeHttps | SchemeOther;
+export interface SchemeHttp {
+  tag: 'HTTP',
+}
+export interface SchemeHttps {
+  tag: 'HTTPS',
+}
+export interface SchemeOther {
+  tag: 'other',
+  val: string,
+}
 export type Headers = Fields;
+export type Duration = import('./wasi-clocks-types.js').Duration;
+export type RequestOptionsError = RequestOptionsErrorNotSupported | RequestOptionsErrorImmutable | RequestOptionsErrorOther;
+export interface RequestOptionsErrorNotSupported {
+  tag: 'not-supported',
+}
+export interface RequestOptionsErrorImmutable {
+  tag: 'immutable',
+}
+export interface RequestOptionsErrorOther {
+  tag: 'other',
+  val: string | undefined,
+}
 export type StatusCode = number;
 export type FieldName = string;
 export type FieldValue = Uint8Array;
@@ -198,17 +221,6 @@ export interface MethodOther {
   tag: 'other',
   val: string,
 }
-export type Scheme = SchemeHttp | SchemeHttps | SchemeOther;
-export interface SchemeHttp {
-  tag: 'HTTP',
-}
-export interface SchemeHttps {
-  tag: 'HTTPS',
-}
-export interface SchemeOther {
-  tag: 'other',
-  val: string,
-}
 export type Result<T, E> = { tag: 'ok', val: T } | { tag: 'err', val: E };
 
 export class Fields {
@@ -229,20 +241,46 @@ export class Request {
    * This type does not have a public constructor.
    */
   private constructor();
+  static new(headers: Headers, contents: AsyncIterable<number> | undefined, trailers: PromiseLike<Result<Trailers | undefined, ErrorCode>> & { [Symbol.dispose]?(): void }, options: RequestOptions | undefined): [Request, PromiseLike<Result<void, ErrorCode>> & { [Symbol.dispose]?(): void }];
   getMethod(): Method;
+  /**
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setMethod(method: Method): void;
   getPathWithQuery(): string | undefined;
+  /**
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setPathWithQuery(pathWithQuery: string | undefined): void;
   getScheme(): Scheme | undefined;
+  /**
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setScheme(scheme: Scheme | undefined): void;
   getAuthority(): string | undefined;
+  /**
+  * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setAuthority(authority: string | undefined): void;
   getOptions(): RequestOptions | undefined;
   getHeaders(): Headers;
   static consumeBody(this_: Request, res: PromiseLike<Result<void, ErrorCode>> & { [Symbol.dispose]?(): void }): [AsyncIterable<number>, PromiseLike<Result<Trailers | undefined, ErrorCode>> & { [Symbol.dispose]?(): void }];
 }
 
 export class RequestOptions {
+  constructor()
   /**
-   * This type does not have a public constructor.
-   */
-  private constructor();
+  * @throws {RequestOptionsError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setConnectTimeout(duration: Duration | undefined): void;
+  /**
+  * @throws {RequestOptionsError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setFirstByteTimeout(duration: Duration | undefined): void;
+  /**
+  * @throws {RequestOptionsError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
+  setBetweenBytesTimeout(duration: Duration | undefined): void;
   clone(): RequestOptions;
 }
 
@@ -252,8 +290,11 @@ export class Response {
    */
   private constructor();
   static new(headers: Headers, contents: AsyncIterable<number> | undefined, trailers: PromiseLike<Result<Trailers | undefined, ErrorCode>> & { [Symbol.dispose]?(): void }): [Response, PromiseLike<Result<void, ErrorCode>> & { [Symbol.dispose]?(): void }];
+  getStatusCode(): StatusCode;
   /**
   * @throws {undefined} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
   */
   setStatusCode(statusCode: StatusCode): void;
+  getHeaders(): Headers;
+  static consumeBody(this_: Response, res: PromiseLike<Result<void, ErrorCode>> & { [Symbol.dispose]?(): void }): [AsyncIterable<number>, PromiseLike<Result<Trailers | undefined, ErrorCode>> & { [Symbol.dispose]?(): void }];
 }
