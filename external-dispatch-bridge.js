@@ -104,6 +104,58 @@ const AUTHORITY_BY_SERVICE = {
   elasticache: "elasticache.local.invalid",
 };
 
+// `core/embedded-console/src/sibling.rs`'s `SiblingDispatch` — the `ExternalDispatch`
+// every `embedded-*` component's own `MultiServiceRouter` falls back to, including for
+// an in-process `ctx.callback()` a handler makes itself (CloudFormation calling SSM or
+// ECR while provisioning a resource, for one) — targets a REAL loopback `127.0.0.1:<port>`
+// authority, one port per service, matching the one-native-process-per-service topology
+// `src/bin/serve_native.rs` serves. Nothing listens on any of these ports in THIS
+// (browser, one page, no native process) topology, so a call through it reaches here as
+// a same-origin `http://127.0.0.1:<port>/...` fetch instead of one of the `.local.invalid`
+// authorities below — answered the same way once resolved back to one. Mirrors
+// `sibling.rs`'s own `AUTHORITY_BY_SERVICE` ports; keep both in sync.
+const LOCAL_INVALID_AUTHORITY_BY_LOOPBACK_PORT = {
+  9401: AUTHORITY_BY_SERVICE.secretsmanager,
+  9402: AUTHORITY_BY_SERVICE.kms,
+  9403: AUTHORITY_BY_SERVICE.sts,
+  9404: AUTHORITY_BY_SERVICE.iam,
+  9405: AUTHORITY_BY_SERVICE.monitoring,
+  9406: AUTHORITY_BY_SERVICE.codebuild,
+  9407: AUTHORITY_BY_SERVICE["cognito-idp"],
+  9408: AUTHORITY_BY_SERVICE.dsql,
+  9409: AUTHORITY_BY_SERVICE["payment-cryptography"],
+  9410: AUTHORITY_BY_SERVICE.ecr,
+  9411: AUTHORITY_BY_SERVICE.sqs,
+  9412: AUTHORITY_BY_SERVICE.xray,
+  9413: AUTHORITY_BY_SERVICE.kinesis,
+  9414: AUTHORITY_BY_SERVICE.sns,
+  9415: AUTHORITY_BY_SERVICE.acm,
+  9416: AUTHORITY_BY_SERVICE.route53,
+  9417: AUTHORITY_BY_SERVICE.cloudfront,
+  9418: AUTHORITY_BY_SERVICE.s3,
+  9419: AUTHORITY_BY_SERVICE.ses,
+  9420: AUTHORITY_BY_SERVICE.logs,
+  9421: AUTHORITY_BY_SERVICE.es,
+  9422: AUTHORITY_BY_SERVICE.eks,
+  9423: AUTHORITY_BY_SERVICE.elasticloadbalancing,
+  9424: AUTHORITY_BY_SERVICE.dynamodb,
+  9425: AUTHORITY_BY_SERVICE.apigateway,
+  9426: AUTHORITY_BY_SERVICE.ec2,
+  9427: AUTHORITY_BY_SERVICE.lambda,
+  9428: AUTHORITY_BY_SERVICE.states,
+  9429: AUTHORITY_BY_SERVICE.events,
+  9430: AUTHORITY_BY_SERVICE["application-autoscaling"],
+  9431: AUTHORITY_BY_SERVICE.cloudformation,
+  9432: AUTHORITY_BY_SERVICE.ssm,
+  9433: AUTHORITY_BY_SERVICE.ecs,
+  9434: AUTHORITY_BY_SERVICE.scheduler,
+  9435: AUTHORITY_BY_SERVICE.appconfig,
+  9436: AUTHORITY_BY_SERVICE.athena,
+  9437: AUTHORITY_BY_SERVICE.sagemaker,
+  9438: AUTHORITY_BY_SERVICE.rds,
+  9439: AUTHORITY_BY_SERVICE.elasticache,
+};
+
 const AUTHORITY_MODULES = {
   "secretsmanager.local.invalid": () => import("./jco-out-secretsmanager/aws_emulator_embedded_secretsmanager.js"),
   "kms.local.invalid": () => import("./jco-out-kms/aws_emulator_embedded_kms.js"),
@@ -245,6 +297,12 @@ globalThis.fetch = (input, init) => {
   }
   if (Object.hasOwn(AUTHORITY_MODULES, url.hostname)) {
     return callAuthority(url.hostname, request);
+  }
+  if (url.hostname === "127.0.0.1") {
+    const authority = LOCAL_INVALID_AUTHORITY_BY_LOOPBACK_PORT[Number(url.port)];
+    if (authority) {
+      return callAuthority(authority, request);
+    }
   }
   return realFetch(input, init);
 };
